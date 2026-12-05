@@ -16,7 +16,7 @@ VALUES
      '中国三大博物馆之一，一院六馆格局（历史馆、特展馆、数字馆、艺术馆、非遗馆、民国馆）。实行实名预约入馆，周一闭馆。',
      '09:00-17:00', '1', 20.00, 2, 1),
     (4, 'SANXINGDUI_MUSEUM', '三星堆博物馆', '成都', '四川省德阳市广汉市西安路133号',
-     'https://images.unsplash.com/photo-1577706980260-3d8a3f6a0b05?auto=format&fit=crop&w=1200&q=80',
+     'https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80',
      '展现古蜀文明青铜神树、纵目面具与黄金权杖的专题博物馆。全年无休，热门时段需提前抢票，凭实名电子票扫码入园。',
      '08:30-18:00', '', 72.00, 2, 1)
 ON DUPLICATE KEY UPDATE name = VALUES(name);

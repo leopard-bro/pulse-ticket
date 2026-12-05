@@ -7,6 +7,7 @@ import { Search, MapPin, Clock, CalendarOff, ArrowRight, ShieldCheck } from 'luc
 
 const toast = useToastStore()
 const spots = ref<SpotDetailVO[]>([])
+const brokenCovers = ref<Record<number, boolean>>({})
 const loading = ref(true)
 const selectedCity = ref('')
 const keyword = ref('')
@@ -137,13 +138,17 @@ onMounted(fetchSpots)
           :to="`/spots/${spot.id}`"
           class="group bg-white rounded-2xl border border-ivory-300 overflow-hidden shadow-sm hover:shadow-md hover:border-cinnabar-500/50 transition flex flex-col"
         >
-          <div class="relative h-44 bg-ivory-200 overflow-hidden">
+          <div class="relative h-44 bg-gradient-to-br from-ink-900 via-ink-800 to-cinnabar-700 overflow-hidden">
             <img
-              v-if="spot.coverUrl"
+              v-if="spot.coverUrl && !brokenCovers[spot.id]"
               :src="spot.coverUrl"
               :alt="spot.name"
+              @error="brokenCovers[spot.id] = true"
               class="w-full h-full object-cover group-hover:scale-105 transition duration-500"
             />
+            <div v-else class="w-full h-full flex items-center justify-center font-serif text-2xl font-bold text-amber-100/90 tracking-widest">
+              {{ spot.name }}
+            </div>
             <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-ink-900/75 backdrop-blur text-white text-xs font-medium">
               {{ spot.city }}
             </div>

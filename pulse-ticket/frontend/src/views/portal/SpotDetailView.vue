@@ -24,6 +24,7 @@ const toast = useToastStore()
 
 const spotId = Number(route.params.id)
 const spot = ref<SpotDetailVO | null>(null)
+const coverBroken = ref(false)
 const slots = ref<SlotAvailabilityVO[]>([])
 const visitors = ref<VisitorVO[]>([])
 const loading = ref(true)
@@ -209,8 +210,17 @@ onUnmounted(stopPolling)
     <div v-else-if="spot" class="space-y-6">
       <!-- Spot Header Card -->
       <div class="bg-white rounded-2xl border border-ivory-300 overflow-hidden shadow-sm grid grid-cols-1 lg:grid-cols-12">
-        <div class="lg:col-span-5 h-64 lg:h-auto bg-ivory-200 relative">
-          <img v-if="spot.coverUrl" :src="spot.coverUrl" :alt="spot.name" class="w-full h-full object-cover" />
+        <div class="lg:col-span-5 h-64 lg:h-auto bg-gradient-to-br from-ink-900 via-ink-800 to-cinnabar-700 relative">
+          <img
+            v-if="spot.coverUrl && !coverBroken"
+            :src="spot.coverUrl"
+            :alt="spot.name"
+            @error="coverBroken = true"
+            class="w-full h-full object-cover"
+          />
+          <div v-else class="w-full h-full flex items-center justify-center font-serif text-3xl font-bold text-amber-100/90 tracking-widest p-6 text-center">
+            {{ spot.name }}
+          </div>
           <span class="absolute top-4 left-4 px-3 py-1 rounded-full bg-ink-900/75 text-white text-xs font-medium">
             {{ spot.city }} · {{ spot.code }}
           </span>

@@ -1,0 +1,99 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: pulse-ticket
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${PULSETICKET_MYSQL_HOST:127.0.0.1}:${PULSETICKET_MYSQL_PORT:3307}/${PULSETICKET_MYSQL_DATABASE:pulse_ticket}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${PULSETICKET_MYSQL_USER:pulseticket}
+    password: ${PULSETICKET_MYSQL_PASSWORD:pulseticket123}
+    hikari:
+      pool-name: PulseTicketHikariPool
+      maximum-pool-size: 30
+      minimum-idle: 10
+      connection-timeout: 5000
+      idle-timeout: 300000
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${PULSETICKET_REDIS_HOST:127.0.0.1}
+      port: ${PULSETICKET_REDIS_PORT:6380}
+      password: ${PULSETICKET_REDIS_PASSWORD:pulseticket123}
+      database: 0
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 64
+          max-idle: 16
+          min-idle: 4
+  rabbitmq:
+    host: ${PULSETICKET_RABBIT_HOST:127.0.0.1}
+    port: ${PULSETICKET_RABBIT_PORT:5672}
+    username: ${PULSETICKET_RABBIT_USER:pulseticket}
+    password: ${PULSETICKET_RABBIT_PASSWORD:pulseticket123}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 20
+        concurrency: 2
+        max-concurrency: 8
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+
+mybatis:
+  mapper-locations: classpath*:mapper/*.xml
+  type-aliases-package: com.pulseticket.domain.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    default-statement-timeout: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-NO_TRACE}] %logger{36} - %msg%n"
+
+pulseticket:
+  jwt:
+    secret: ${PULSETICKET_JWT_SECRET:PulseTicket2026UltraSecureJwtSecretKeyForHS256MustBeAtLeast32Bytes!}
+    expiration-seconds: 86400
+  snowflake:
+    datacenter-id: 1
+    worker-id: 1
+  security:
+    id-card-salt: ${PULSETICKET_ID_CARD_SALT:PulseTicket-IdCard-Hash-Salt-v1}
+    payment-callback-secret: ${PULSETICKET_PAY_SECRET:PulseTicket-MockPay-HMAC-Secret-v1}
+  cache:
+    l1-ttl-seconds: 5
+    l1-max-size: 1000
+    l2-base-ttl-seconds: 3600
+    l2-jitter-seconds: 300
+    null-ttl-seconds: 60
+    rebuild-lock-wait-ms: 1500
+    rebuild-lock-lease-ms: 10000
+    redisson-enabled: true
+    bloom-warmup-on-startup: true
+  order:
+    close-ttl-ms: 900000

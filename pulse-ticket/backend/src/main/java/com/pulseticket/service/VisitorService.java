@@ -1,0 +1,90 @@
+package com.pulseticket.service;
+
+import com.pulseticket.common.BizException;
+import com.pulseticket.common.ErrorCode;
+import com.pulseticket.common.IdCardCryptoUtil;
+import com.pulseticket.domain.dto.CreateVisitorRequest;
+import com.pulseticket.domain.entity.Visitor;
+import com.pulseticket.domain.vo.VisitorVO;
+import com.pulseticket.mapper.VisitorMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class VisitorService {
+
+    private final VisitorMapper visitorMapper;
+    private final IdCardCryptoUtil idCardCryptoUtil;
+
+    public List<VisitorVO> listVisitors(Long userId) {
+        return visitorMapper.selectByUserId(userId).stream()
+                .map(this::toVO)
+                .toList();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public VisitorVO createVisitor(Long userId, CreateVisitorRequest req) {
+        String idCardHash = idCardCryptoUtil.hashIdCard(req.getIdCard());
+        if (visitorMapper.selectByUserIdAndIdCardHash(userId, idCardHash) != null) {
+            throw new BizException(ErrorCode.VISITOR_ALREADY_EXISTS);
+        }
+
+        List<Visitor> existing = visitorMapper.selectByUserId(userId);
+        boolean shouldBeDefault = Boolean.TRUE.equals(req.getIsDefault()) || existing.isEmpty();
+        if (shouldBeDefault && !existing.isEmpty()) {
+            visitorMapper.clearDefaultByUserId(userId);
+        }
+
+        Visitor visitor = Visitor.builder()
+                .userId(userId)
+                .realName(req.getRealName().trim())
+                .idCardMasked(idCardCryptoUtil.maskIdCard(req.getIdCard()))
+                .idCardHash(idCardHash)
+                .phoneMasked(idCardCryptoUtil.maskPhone(req.getPhone()))
+                .isDefault(shouldBeDefault ? 1 : 0)
+                .build();
+        visitorMapper.insert(visitor);
+        return toVO(visitor);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void setDefaultVisitor(Long userId, Long visitorId) {
+        Visitor target = visitorMapper.selectByIdAndUserId(visitorId, userId);
+        if (target == null) {
+            throw new BizException(ErrorCode.VISITOR_NOT_FOUND);
+        }
+        visitorMapper.clearDefaultByUserId(userId);
+        visitorMapper.markDefault(visitorId, userId);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteVisitor(Long userId, Long visitorId) {
+        int deleted = visitorMapper.deleteByIdAndUserId(visitorId, userId);
+        if (deleted == 0) {
+            throw new BizException(ErrorCode.VISITOR_NOT_FOUND);
+        }
+    }
+
+    public Visitor requireVisitor(Long userId, Long visitorId) {
+        Visitor visitor = visitorMapper.selectByIdAndUserId(visitorId, userId);
+        if (visitor == null) {
+            throw new BizException(ErrorCode.VISITOR_NOT_FOUND);
+        }
+        return visitor;
+    }
+
+    private VisitorVO toVO(Visitor v) {
+        return VisitorVO.builder()
+                .id(v.getId())
+                .realName(v.getRealName())
+                .idCardMasked(v.getIdCardMasked())
+                .phoneMasked(v.getPhoneMasked())
+                .isDefault(Integer.valueOf(1).equals(v.getIsDefault()))
+                .createdAt(v.getCreatedAt())
+                .build();
+    }
+}

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.ScenicSpotMapper">
+
+    <select id="selectById" resultType="com.pulseticket.domain.entity.ScenicSpot">
+        SELECT id, code, name, city, address, cover_url, summary, open_hours, closed_days,
+               base_price, refund_deadline_hours, status, created_at, updated_at
+        FROM t_scenic_spot
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectActiveList" resultType="com.pulseticket.domain.entity.ScenicSpot">
+        SELECT id, code, name, city, address, cover_url, summary, open_hours, closed_days,
+               base_price, refund_deadline_hours, status, created_at, updated_at
+        FROM t_scenic_spot
+        WHERE status = 1
+        <if test="city != null and city != ''">
+            AND city = #{city}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (name LIKE CONCAT('%', #{keyword}, '%') OR summary LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY id ASC
+    </select>
+
+    <select id="selectAllActiveIds" resultType="java.lang.Long">
+        SELECT id FROM t_scenic_spot WHERE status = 1
+    </select>
+
+    <insert id="insert" parameterType="com.pulseticket.domain.entity.ScenicSpot"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_scenic_spot (code, name, city, address, cover_url, summary, open_hours, closed_days,
+                                   base_price, refund_deadline_hours, status)
+        VALUES (#{code}, #{name}, #{city}, #{address}, #{coverUrl}, #{summary}, #{openHours}, #{closedDays},
+                #{basePrice}, #{refundDeadlineHours}, #{status})
+    </insert>
+
+    <update id="update" parameterType="com.pulseticket.domain.entity.ScenicSpot">
+        UPDATE t_scenic_spot
+        SET name = #{name},
+            city = #{city},
+            address = #{address},
+            cover_url = #{coverUrl},
+            summary = #{summary},
+            open_hours = #{openHours},
+            closed_days = #{closedDays},
+            base_price = #{basePrice},
+            refund_deadline_hours = #{refundDeadlineHours},
+            status = #{status}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

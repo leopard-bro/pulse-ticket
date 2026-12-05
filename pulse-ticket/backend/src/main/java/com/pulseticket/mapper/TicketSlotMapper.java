@@ -1,0 +1,20 @@
+package com.pulseticket.mapper;
+
+import com.pulseticket.domain.entity.TicketSlot;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@Mapper
+public interface TicketSlotMapper {
+
+    TicketSlot selectById(@Param("id") Long id);
+
+    List<TicketSlot> selectBySpotAndDateRange(@Param("spotId") Long spotId,
+                                              @Param("startDate") LocalDate startDate,
+                                              @Param("endDate") LocalDate endDate);
+
+    int insert(TicketSlot slot);
+}

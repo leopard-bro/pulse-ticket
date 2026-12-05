@@ -20,6 +20,13 @@
         ORDER BY play_date ASC, time_slot ASC
     </select>
 
+    <select id="selectBySpotDateSlot" resultType="com.pulseticket.domain.entity.TicketSlot">
+        SELECT id, spot_id, play_date, time_slot, sale_start_time, total_stock, available_stock,
+               price, sale_status, version, created_at, updated_at
+        FROM t_ticket_slot
+        WHERE spot_id = #{spotId} AND play_date = #{playDate} AND time_slot = #{timeSlot}
+    </select>
+
     <insert id="insert" parameterType="com.pulseticket.domain.entity.TicketSlot"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_ticket_slot (spot_id, play_date, time_slot, sale_start_time,

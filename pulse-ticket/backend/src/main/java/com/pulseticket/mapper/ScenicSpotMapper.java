@@ -13,6 +13,8 @@ public interface ScenicSpotMapper {
 
     List<ScenicSpot> selectActiveList(@Param("city") String city, @Param("keyword") String keyword);
 
+    List<ScenicSpot> selectAllForAdmin();
+
     List<Long> selectAllActiveIds();
 
     int insert(ScenicSpot spot);

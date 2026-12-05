@@ -36,4 +36,8 @@ public interface TicketOrderMapper {
                                        @Param("limit") int limit);
 
     long countUserOrders(@Param("userId") Long userId, @Param("status") Integer status);
+
+    long countTotalOrders();
+
+    long countOrdersByStatus(@Param("status") int status);
 }

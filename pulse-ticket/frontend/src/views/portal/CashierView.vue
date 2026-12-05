@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { orderApi, paymentApi } from '@/api/endpoints'
+import { useToastStore } from '@/stores/toast'
+import type { ETicketVO, OrderVO } from '@/types/api'
+import QrCodeCanvas from '@/components/QrCodeCanvas.vue'
+import { Clock, CreditCard, ShieldCheck, CheckCircle2, ArrowRight } from 'lucide-vue-next'
+
+const route = useRoute()
+const router = useRouter()
+const toast = useToastStore()
+
+const orderNo = String(route.params.orderNo)
+const order = ref<OrderVO | null>(null)
+const loading = ref(true)
+const channel = ref<'MOCK_ALIPAY' | 'MOCK_WECHAT'>('MOCK_ALIPAY')
+const paying = ref(false)
+const issuedTicket = ref<ETicketVO | null>(null)
+
+const remainingSeconds = ref(0)
+let timer: number | null = null
+
+const countdownText = computed(() => {
+  const s = Math.max(0, remainingSeconds.value)
+  const mins = Math.floor(s / 60)
+  const secs = s % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+})
+
+async function loadOrder() {
+  loading.value = true
+  try {
+    order.value = await orderApi.detail(orderNo)
+    if (order.value.expireAt) {
+      const expireMs = new Date(order.value.expireAt.replace(' ', 'T')).getTime()
+      remainingSeconds.value = Math.max(0, Math.floor((expireMs - Date.now()) / 1000))
+      startCountdown()
+    }
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : '加载订单失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function startCountdown() {
+  if (timer !== null) window.clearInterval(timer)
+  timer = window.setInterval(() => {
+    if (remainingSeconds.value > 0) {
+      remainingSeconds.value--
+    }
+  }, 1000)
+}
+
+async function handleMockPay() {
+  if (!order.value) return
+  paying.value = true
+  try {
+    // Step 1: Create mock payment order & obtain HMAC-SHA256 signed callback payload
+    const cashier = await paymentApi.create({
+      orderNo: order.value.orderNo,
+      channel: channel.value
+    })
+    // Step 2: Simulate payment gateway async callback with signature verification + CAS issuance
+    const ticket = await paymentApi.mockNotify({
+      payNo: cashier.payNo,
+      orderNo: cashier.orderNo,
+      channel: cashier.channel,
+      thirdPartyTradeNo: cashier.mockThirdPartyTradeNo,
+      status: cashier.mockCallbackStatus,
+      signature: cashier.mockCallbackSignature
+    })
+    issuedTicket.value = ticket
+    toast.success('支付回调验签通过，电子门票已签发！')
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : '模拟支付失败')
+  } finally {
+    paying.value = false
+  }
+}
+
+onMounted(loadOrder)
+onUnmounted(() => {
+  if (timer !== null) window.clearInterval(timer)
+})
+</script>
+
+<template>
+  <div class="max-w-2xl mx-auto px-4 py-10">
+    <div v-if="loading" class="bg-white rounded-2xl h-80 border border-ivory-300 animate-pulse"></div>
+
+    <!-- Payment Success & Instant E-Ticket -->
+    <div v-else-if="issuedTicket" class="bg-white rounded-2xl border border-emerald-200 shadow-lg p-8 text-center">
+      <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-4">
+        <CheckCircle2 class="w-8 h-8" />
+      </div>
+      <h1 class="font-serif text-2xl font-bold text-ink-900">出票成功！</h1>
+      <p class="text-sm text-slate-600 mt-1">
+        模拟支付网关异步回调 HMAC-SHA256 验签已通过，已为您签发实名电子入园凭证
+      </p>
+
+      <div class="mt-6 inline-block">
+        <QrCodeCanvas :value="issuedTicket.ticketCode" :size="180" />
+      </div>
+
+      <div class="mt-4 font-mono text-base font-bold tracking-wider text-ink-900">
+        {{ issuedTicket.ticketCode }}
+      </div>
+      <div class="mt-2 text-xs text-slate-500">
+        {{ issuedTicket.spotName }} · {{ issuedTicket.playDate }} {{ issuedTicket.timeSlotLabel }} · {{ issuedTicket.visitorName }}
+      </div>
+
+      <div class="mt-7 flex items-center justify-center gap-3">
+        <button
+          @click="router.push('/tickets')"
+          class="px-5 py-2.5 rounded-xl bg-cinnabar-600 text-white text-sm font-semibold hover:bg-cinnabar-700 inline-flex items-center gap-1.5"
+        >
+          打开电子票夹
+          <ArrowRight class="w-4 h-4" />
+        </button>
+        <button
+          @click="router.push('/orders')"
+          class="px-5 py-2.5 rounded-xl border border-ivory-300 text-slate-700 text-sm hover:bg-ivory-100"
+        >
+          查看订单详情
+        </button>
+      </div>
+    </div>
+
+    <!-- Cashier Panel -->
+    <div v-else-if="order" class="bg-white rounded-2xl border border-ivory-300 shadow-md overflow-hidden">
+      <div class="bg-ink-900 text-white px-6 py-5 flex items-center justify-between">
+        <div>
+          <h1 class="font-serif text-xl font-bold">脉票模拟收银台</h1>
+          <p class="text-xs text-slate-300 mt-0.5 tabular-nums">订单号：{{ order.orderNo }}</p>
+        </div>
+        <div v-if="order.status === 0" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-200 text-sm font-mono tabular-nums">
+          <Clock class="w-4 h-4" />
+          {{ countdownText }}
+        </div>
+      </div>
+
+      <div class="p-6 space-y-6">
+        <!-- Order Info -->
+        <div class="p-4 rounded-xl bg-ivory-100 space-y-2 text-sm">
+          <div class="flex justify-between">
+            <span class="text-slate-500">预约场馆</span>
+            <span class="font-semibold text-ink-900">{{ order.spotName }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">游览场次</span>
+            <span class="text-ink-900 tabular-nums">{{ order.playDate }} {{ order.timeSlotLabel }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">实名出行人</span>
+            <span class="text-ink-900">{{ order.visitorName }}</span>
+          </div>
+          <div class="flex justify-between pt-2 border-t border-ivory-300 items-baseline">
+            <span class="text-slate-600 font-medium">应付金额</span>
+            <span class="text-2xl font-bold text-cinnabar-600 tabular-nums">¥{{ Number(order.payAmount).toFixed(2) }}</span>
+          </div>
+        </div>
+
+        <div v-if="order.status !== 0" class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+          当前订单状态为 <strong>{{ order.statusLabel }}</strong>，无需支付。
+        </div>
+
+        <template v-else>
+          <!-- Channel Selection -->
+          <div>
+            <h2 class="text-sm font-semibold text-ink-900 mb-3 flex items-center gap-1.5">
+              <CreditCard class="w-4 h-4 text-cinnabar-600" />
+              选择模拟支付渠道
+            </h2>
+            <div class="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                @click="channel = 'MOCK_ALIPAY'"
+                class="p-4 rounded-xl border-2 text-left transition"
+                :class="channel === 'MOCK_ALIPAY' ? 'border-sky-600 bg-sky-50/50' : 'border-ivory-200 hover:border-ivory-300'"
+              >
+                <div class="font-semibold text-sm text-ink-900">模拟支付宝</div>
+                <div class="text-xs text-slate-500 mt-0.5">MOCK_ALIPAY · 即时回调</div>
+              </button>
+              <button
+                type="button"
+                @click="channel = 'MOCK_WECHAT'"
+                class="p-4 rounded-xl border-2 text-left transition"
+                :class="channel === 'MOCK_WECHAT' ? 'border-emerald-600 bg-emerald-50/50' : 'border-ivory-200 hover:border-ivory-300'"
+              >
+                <div class="font-semibold text-sm text-ink-900">模拟微信支付</div>
+                <div class="text-xs text-slate-500 mt-0.5">MOCK_WECHAT · 即时回调</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
+            <ShieldCheck class="w-4 h-4 text-emerald-600 shrink-0" />
+            点击支付将生成支付流水并模拟第三方支付网关向后端发送带 HMAC-SHA256 签名的异步回调，触发 CAS 原子出票。
+          </div>
+
+          <button
+            @click="handleMockPay"
+            :disabled="paying"
+            class="w-full py-3.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 disabled:opacity-60 text-white font-semibold text-sm shadow transition"
+          >
+            {{ paying ? '支付回调验签与出票中...' : `确认支付 ¥${Number(order.payAmount).toFixed(2)}` }}
+          </button>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>

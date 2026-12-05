@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.PaymentRecordMapper">
+
+    <insert id="insert" parameterType="com.pulseticket.domain.entity.PaymentRecord"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_payment_record (pay_no, order_no, user_id, channel, amount, pay_status, third_party_trade_no)
+        VALUES (#{payNo}, #{orderNo}, #{userId}, #{channel}, #{amount}, #{payStatus}, #{thirdPartyTradeNo})
+    </insert>
+
+    <select id="selectByPayNo" resultType="com.pulseticket.domain.entity.PaymentRecord">
+        SELECT id, pay_no, order_no, user_id, channel, amount, pay_status, third_party_trade_no,
+               callback_payload, paid_at, refunded_at, created_at, updated_at
+        FROM t_payment_record
+        WHERE pay_no = #{payNo}
+    </select>
+
+    <select id="selectLatestByOrderNo" resultType="com.pulseticket.domain.entity.PaymentRecord">
+        SELECT id, pay_no, order_no, user_id, channel, amount, pay_status, third_party_trade_no,
+               callback_payload, paid_at, refunded_at, created_at, updated_at
+        FROM t_payment_record
+        WHERE order_no = #{orderNo}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectByOrderNo" resultType="com.pulseticket.domain.entity.PaymentRecord">
+        SELECT id, pay_no, order_no, user_id, channel, amount, pay_status, third_party_trade_no,
+               callback_payload, paid_at, refunded_at, created_at, updated_at
+        FROM t_payment_record
+        WHERE order_no = #{orderNo}
+        ORDER BY id DESC
+    </select>
+
+    <update id="casMarkSuccess">
+        UPDATE t_payment_record
+        SET pay_status = 1,
+            third_party_trade_no = #{thirdPartyTradeNo},
+            callback_payload = #{callbackPayload},
+            paid_at = #{paidAt}
+        WHERE pay_no = #{payNo}
+          AND pay_status = 0
+    </update>
+
+    <update id="casMarkRefundedByOrderNo">
+        UPDATE t_payment_record
+        SET pay_status = 3,
+            refunded_at = #{refundedAt}
+        WHERE order_no = #{orderNo}
+          AND pay_status = 1
+    </update>
+
+</mapper>

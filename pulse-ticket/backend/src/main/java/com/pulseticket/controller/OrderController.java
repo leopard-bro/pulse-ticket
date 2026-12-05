@@ -9,6 +9,7 @@ import com.pulseticket.domain.enums.UserRole;
 import com.pulseticket.domain.vo.OrderVO;
 import com.pulseticket.domain.vo.PageResultVO;
 import com.pulseticket.domain.vo.SeckillResultVO;
+import com.pulseticket.service.PaymentService;
 import com.pulseticket.service.SeckillService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 public class OrderController {
 
     private final SeckillService seckillService;
+    private final PaymentService paymentService;
 
     @Operation(summary = "高并发秒杀抢票（限流 + Redis Lua 原子预扣 + Outbox + RabbitMQ 异步建单）")
     @RateLimit(scope = "seckill", limit = 15, windowSeconds = 10)
@@ -54,5 +56,13 @@ public class OrderController {
     public ApiResult<OrderVO> detail(@PathVariable Long orderNo) {
         Long userId = AuthContext.require().userId();
         return ApiResult.ok(seckillService.getOrderDetail(userId, orderNo));
+    }
+
+    @Operation(summary = "主动取消待支付订单或规则内退票（CAS + 作废电子票 + 双端回补库存）")
+    @PostMapping("/{orderNo}/cancel")
+    public ApiResult<Void> cancel(@PathVariable Long orderNo) {
+        Long userId = AuthContext.require().userId();
+        paymentService.cancelOrRefund(userId, orderNo);
+        return ApiResult.ok();
     }
 }

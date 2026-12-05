@@ -99,4 +99,12 @@
         </if>
     </select>
 
+    <select id="countTotalOrders" resultType="long">
+        SELECT COUNT(1) FROM t_ticket_order
+    </select>
+
+    <select id="countOrdersByStatus" resultType="long">
+        SELECT COUNT(1) FROM t_ticket_order WHERE status = #{status}
+    </select>
+
 </mapper>

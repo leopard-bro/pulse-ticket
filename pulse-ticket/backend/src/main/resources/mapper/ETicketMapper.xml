@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.ETicketMapper">
+
+    <insert id="insert" parameterType="com.pulseticket.domain.entity.ETicket"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_e_ticket (ticket_code, order_no, user_id, spot_id, slot_id,
+                                visitor_name, id_card_masked, play_date, time_slot, ticket_status)
+        VALUES (#{ticketCode}, #{orderNo}, #{userId}, #{spotId}, #{slotId},
+                #{visitorName}, #{idCardMasked}, #{playDate}, #{timeSlot}, #{ticketStatus})
+    </insert>
+
+    <select id="selectByTicketCode" resultType="com.pulseticket.domain.entity.ETicket">
+        SELECT id, ticket_code, order_no, user_id, spot_id, slot_id, visitor_name, id_card_masked,
+               play_date, time_slot, ticket_status, checked_in_at, checked_in_by, created_at, updated_at
+        FROM t_e_ticket
+        WHERE ticket_code = #{ticketCode}
+    </select>
+
+    <select id="selectByOrderNo" resultType="com.pulseticket.domain.entity.ETicket">
+        SELECT id, ticket_code, order_no, user_id, spot_id, slot_id, visitor_name, id_card_masked,
+               play_date, time_slot, ticket_status, checked_in_at, checked_in_by, created_at, updated_at
+        FROM t_e_ticket
+        WHERE order_no = #{orderNo}
+    </select>
+
+    <select id="selectByUserId" resultType="com.pulseticket.domain.entity.ETicket">
+        SELECT id, ticket_code, order_no, user_id, spot_id, slot_id, visitor_name, id_card_masked,
+               play_date, time_slot, ticket_status, checked_in_at, checked_in_by, created_at, updated_at
+        FROM t_e_ticket
+        WHERE user_id = #{userId}
+        <if test="ticketStatus != null">
+            AND ticket_status = #{ticketStatus}
+        </if>
+        ORDER BY id DESC
+    </select>
+
+    <update id="casCheckIn">
+        UPDATE t_e_ticket
+        SET ticket_status = 1,
+            checked_in_at = #{checkedInAt},
+            checked_in_by = #{checkedInBy}
+        WHERE ticket_code = #{ticketCode}
+          AND ticket_status = 0
+    </update>
+
+    <update id="casVoidByOrderNo">
+        UPDATE t_e_ticket
+        SET ticket_status = 2
+        WHERE order_no = #{orderNo}
+          AND ticket_status = 0
+    </update>
+
+</mapper>

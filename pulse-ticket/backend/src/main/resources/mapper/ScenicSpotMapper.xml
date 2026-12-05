@@ -24,6 +24,13 @@
         ORDER BY id ASC
     </select>
 
+    <select id="selectAllForAdmin" resultType="com.pulseticket.domain.entity.ScenicSpot">
+        SELECT id, code, name, city, address, cover_url, summary, open_hours, closed_days,
+               base_price, refund_deadline_hours, status, created_at, updated_at
+        FROM t_scenic_spot
+        ORDER BY id ASC
+    </select>
+
     <select id="selectAllActiveIds" resultType="java.lang.Long">
         SELECT id FROM t_scenic_spot WHERE status = 1
     </select>

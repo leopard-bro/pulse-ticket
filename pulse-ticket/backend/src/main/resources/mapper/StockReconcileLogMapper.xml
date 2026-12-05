@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.StockReconcileLogMapper">
+
+    <insert id="insert" parameterType="com.pulseticket.domain.entity.StockReconcileLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_stock_reconcile_log (slot_id, total_stock, mysql_available, redis_available,
+                                           active_order_count, consistent, detail, operator)
+        VALUES (#{slotId}, #{totalStock}, #{mysqlAvailable}, #{redisAvailable},
+                #{activeOrderCount}, #{consistent}, #{detail}, #{operator})
+    </insert>
+
+    <select id="selectRecent" resultType="com.pulseticket.domain.entity.StockReconcileLog">
+        SELECT id, slot_id, total_stock, mysql_available, redis_available,
+               active_order_count, consistent, detail, operator, created_at
+        FROM t_stock_reconcile_log
+        <where>
+            <if test="slotId != null">
+                slot_id = #{slotId}
+            </if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

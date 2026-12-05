@@ -1,5 +1,6 @@
 package com.pulseticket.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
 import com.pulseticket.common.IdCardCryptoUtil;
@@ -7,18 +8,26 @@ import com.pulseticket.domain.dto.CreateVisitorRequest;
 import com.pulseticket.domain.entity.Visitor;
 import com.pulseticket.domain.vo.VisitorVO;
 import com.pulseticket.mapper.VisitorMapper;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 public class VisitorService {
 
     private final VisitorMapper visitorMapper;
     private final IdCardCryptoUtil idCardCryptoUtil;
+    private final Cache<String, Visitor> visitorL1Cache;
+
+    public VisitorService(VisitorMapper visitorMapper,
+                          IdCardCryptoUtil idCardCryptoUtil,
+                          @Qualifier("visitorL1Cache") Cache<String, Visitor> visitorL1Cache) {
+        this.visitorMapper = visitorMapper;
+        this.idCardCryptoUtil = idCardCryptoUtil;
+        this.visitorL1Cache = visitorL1Cache;
+    }
 
     public List<VisitorVO> listVisitors(Long userId) {
         return visitorMapper.selectByUserId(userId).stream()
@@ -67,14 +76,25 @@ public class VisitorService {
         if (deleted == 0) {
             throw new BizException(ErrorCode.VISITOR_NOT_FOUND);
         }
+        visitorL1Cache.invalidate(cacheKey(userId, visitorId));
     }
 
     public Visitor requireVisitor(Long userId, Long visitorId) {
+        String key = cacheKey(userId, visitorId);
+        Visitor cached = visitorL1Cache.getIfPresent(key);
+        if (cached != null) {
+            return cached;
+        }
         Visitor visitor = visitorMapper.selectByIdAndUserId(visitorId, userId);
         if (visitor == null) {
             throw new BizException(ErrorCode.VISITOR_NOT_FOUND);
         }
+        visitorL1Cache.put(key, visitor);
         return visitor;
+    }
+
+    private String cacheKey(Long userId, Long visitorId) {
+        return userId + ":" + visitorId;
     }
 
     private VisitorVO toVO(Visitor v) {

@@ -13,7 +13,7 @@ services:
       MYSQL_PASSWORD: ${PULSETICKET_MYSQL_PASSWORD:-pulseticket123}
       TZ: Asia/Shanghai
     ports:
-      - "${PULSETICKET_MYSQL_PORT:-3307}:3306"
+      - "${PULSETICKET_MYSQL_PORT:-3308}:3306"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
@@ -82,7 +82,7 @@ services:
       PULSETICKET_RABBIT_USER: ${PULSETICKET_RABBIT_USER:-pulseticket}
       PULSETICKET_RABBIT_PASSWORD: ${PULSETICKET_RABBIT_PASSWORD:-pulseticket123}
     ports:
-      - "${PULSETICKET_BACKEND_PORT:-8080}:8080"
+      - "${PULSETICKET_BACKEND_PORT:-8090}:8080"
     depends_on:
       mysql:
         condition: service_healthy

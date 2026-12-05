@@ -77,8 +77,8 @@ pulse-ticket/
 │   ├── start-backend.ps1            # 启动后端（加 -Bench 参数开启压测对照 Profile）
 │   └── start-frontend.ps1           # 启动前端 Vite 开发服务
 ├── deploy/
-│   ├── docker-compose.yml           # 仅中间件（MySQL:3307 / Redis:6380 / RabbitMQ:5672,15672）
-│   ├── docker-compose.full.yml      # 全栈一键部署（含 Backend:8080 + Frontend Nginx:3000）
+│   ├── docker-compose.yml           # 仅中间件（MySQL:3308 / Redis:6380 / RabbitMQ:5672,15672）
+│   ├── docker-compose.full.yml      # 全栈一键部署（含 Backend:8090 + Frontend Nginx:3000）
 │   ├── nginx/default.conf
 │   └── .env.example
 ├── benchmark/
@@ -100,7 +100,7 @@ cd pulse-ticket/deploy
 docker compose -f docker-compose.full.yml up -d --build
 ```
 - 游客端 & 运营台：`http://localhost:3000`
-- 后端 Knife4j 接口文档：`http://localhost:8080/doc.html`
+- 后端 Knife4j 接口文档：`http://localhost:8090/doc.html`
 - RabbitMQ 管理后台：`http://localhost:15672`（`pulseticket` / `pulseticket123`）
 
 ### 方式二：本地开发模式（JDK 21 + Node 24）

@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS t_payment_record (
     paid_at              DATETIME(3)    NULL COMMENT '支付成功时间',
     refunded_at          DATETIME(3)    NULL COMMENT '退款时间',
     created_at           DATETIME(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at           DATETIME(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP,
+    updated_at           DATETIME(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_pay_no (pay_no),
     KEY idx_order_no (order_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='模拟支付与退款流水表';
@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS t_e_ticket (
     checked_in_at  DATETIME(3)  NULL COMMENT '核销入园时间',
     checked_in_by  VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '检票员账号',
     created_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP,
+    updated_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_ticket_code (ticket_code),
     UNIQUE KEY uk_ticket_order_no (order_no),
     KEY idx_user_status (user_id, ticket_status)

@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${SERVER_PORT:8090}
   shutdown: graceful
 
 spring:
@@ -11,7 +11,7 @@ spring:
     timeout-per-shutdown-phase: 20s
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${PULSETICKET_MYSQL_HOST:127.0.0.1}:${PULSETICKET_MYSQL_PORT:3307}/${PULSETICKET_MYSQL_DATABASE:pulse_ticket}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://${PULSETICKET_MYSQL_HOST:127.0.0.1}:${PULSETICKET_MYSQL_PORT:3308}/${PULSETICKET_MYSQL_DATABASE:pulse_ticket}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&allowPublicKeyRetrieval=true&useSSL=false
     username: ${PULSETICKET_MYSQL_USER:pulseticket}
     password: ${PULSETICKET_MYSQL_PASSWORD:pulseticket123}
     hikari:

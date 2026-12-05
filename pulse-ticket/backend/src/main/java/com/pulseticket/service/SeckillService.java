@@ -1,5 +1,6 @@
 package com.pulseticket.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
 import com.pulseticket.common.SnowflakeIdGenerator;
@@ -21,8 +22,8 @@ import com.pulseticket.infrastructure.mq.ReliableMqProducer;
 import com.pulseticket.mapper.ScenicSpotMapper;
 import com.pulseticket.mapper.TicketOrderMapper;
 import com.pulseticket.mapper.TicketSlotMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -34,7 +35,6 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class SeckillService {
 
     private static final Duration DEFAULT_SLOT_TTL = Duration.ofHours(48);
@@ -48,12 +48,36 @@ public class SeckillService {
     private final SnowflakeIdGenerator snowflakeIdGenerator;
     private final ReliableMqProducer reliableMqProducer;
     private final PulseTicketProperties properties;
+    private final Cache<Long, TicketSlot> slotMetaL1Cache;
+
+    public SeckillService(VisitorService visitorService,
+                          TicketSlotMapper ticketSlotMapper,
+                          TicketOrderMapper ticketOrderMapper,
+                          ScenicSpotMapper scenicSpotMapper,
+                          SeckillStockGate seckillStockGate,
+                          MultiLevelSpotCacheService spotCacheService,
+                          SnowflakeIdGenerator snowflakeIdGenerator,
+                          ReliableMqProducer reliableMqProducer,
+                          PulseTicketProperties properties,
+                          @Qualifier("slotMetaL1Cache") Cache<Long, TicketSlot> slotMetaL1Cache) {
+        this.visitorService = visitorService;
+        this.ticketSlotMapper = ticketSlotMapper;
+        this.ticketOrderMapper = ticketOrderMapper;
+        this.scenicSpotMapper = scenicSpotMapper;
+        this.seckillStockGate = seckillStockGate;
+        this.spotCacheService = spotCacheService;
+        this.snowflakeIdGenerator = snowflakeIdGenerator;
+        this.reliableMqProducer = reliableMqProducer;
+        this.properties = properties;
+        this.slotMetaL1Cache = slotMetaL1Cache;
+    }
 
     public int warmupSlot(Long slotId) {
         TicketSlot slot = ticketSlotMapper.selectById(slotId);
         if (slot == null) {
             throw new BizException(ErrorCode.SLOT_NOT_FOUND);
         }
+        slotMetaL1Cache.put(slotId, slot);
         List<String> activeIdCardHashes = ticketOrderMapper.selectActiveIdCardHashesBySlotId(slotId);
         seckillStockGate.warmupSlot(slotId, slot.getAvailableStock(), activeIdCardHashes, DEFAULT_SLOT_TTL);
         spotCacheService.registerSpotId(slot.getSpotId());
@@ -64,7 +88,7 @@ public class SeckillService {
 
     public SeckillResultVO seckill(Long userId, SeckillRequest req) {
         Visitor visitor = visitorService.requireVisitor(userId, req.getVisitorId());
-        TicketSlot slot = ticketSlotMapper.selectById(req.getSlotId());
+        TicketSlot slot = slotMetaL1Cache.get(req.getSlotId(), ticketSlotMapper::selectById);
         if (slot == null) {
             throw new BizException(ErrorCode.SLOT_NOT_FOUND);
         }

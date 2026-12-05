@@ -17,4 +17,8 @@ public interface TicketSlotMapper {
                                               @Param("endDate") LocalDate endDate);
 
     int insert(TicketSlot slot);
+
+    int deductStock(@Param("slotId") Long slotId);
+
+    int restoreStock(@Param("slotId") Long slotId);
 }

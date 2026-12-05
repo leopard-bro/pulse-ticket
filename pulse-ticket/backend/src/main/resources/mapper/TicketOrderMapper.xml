@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.TicketOrderMapper">
+
+    <insert id="insert" parameterType="com.pulseticket.domain.entity.TicketOrder"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_ticket_order (order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+                                    id_card_hash, pay_amount, status, expire_at, created_at)
+        VALUES (#{orderNo}, #{userId}, #{spotId}, #{slotId}, #{visitorId}, #{visitorName},
+                #{idCardHash}, #{payAmount}, #{status}, #{expireAt}, #{createdAt})
+    </insert>
+
+    <select id="selectByOrderNo" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT id, order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+               id_card_hash, pay_amount, status, expire_at, created_at, paid_at, closed_at
+        FROM t_ticket_order
+        WHERE order_no = #{orderNo}
+    </select>
+
+    <select id="selectByOrderNoAndUserId" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT id, order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+               id_card_hash, pay_amount, status, expire_at, created_at, paid_at, closed_at
+        FROM t_ticket_order
+        WHERE order_no = #{orderNo} AND user_id = #{userId}
+    </select>
+
+    <select id="selectActiveIdCardHashesBySlotId" resultType="java.lang.String">
+        SELECT id_card_hash
+        FROM t_ticket_order
+        WHERE slot_id = #{slotId} AND status IN (0, 1, 4)
+    </select>
+
+    <select id="countActiveBySlotAndIdCard" resultType="int">
+        SELECT COUNT(1)
+        FROM t_ticket_order
+        WHERE slot_id = #{slotId}
+          AND id_card_hash = #{idCardHash}
+          AND status IN (0, 1, 4)
+    </select>
+
+    <select id="countActiveBySlotId" resultType="int">
+        SELECT COUNT(1)
+        FROM t_ticket_order
+        WHERE slot_id = #{slotId} AND status IN (0, 1, 4)
+    </select>
+
+    <!-- CAS state transitions: never rely on Java-side status checks alone -->
+    <update id="casCloseTimeout">
+        UPDATE t_ticket_order
+        SET status = 2,
+            closed_at = #{closedAt}
+        WHERE order_no = #{orderNo}
+          AND status = 0
+    </update>
+
+    <update id="casMarkPaid">
+        UPDATE t_ticket_order
+        SET status = 1,
+            paid_at = #{paidAt}
+        WHERE order_no = #{orderNo}
+          AND status = 0
+    </update>
+
+    <update id="casMarkRefunded">
+        UPDATE t_ticket_order
+        SET status = 3,
+            closed_at = #{closedAt}
+        WHERE order_no = #{orderNo}
+          AND status = 1
+    </update>
+
+    <update id="casMarkCheckedIn">
+        UPDATE t_ticket_order
+        SET status = 4
+        WHERE order_no = #{orderNo}
+          AND status = 1
+    </update>
+
+    <!-- Uses covering index idx_user_status_ctime when status is filtered -->
+    <select id="selectUserOrders" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+               pay_amount, status, expire_at, created_at, paid_at, closed_at
+        FROM t_ticket_order
+        WHERE user_id = #{userId}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        ORDER BY created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countUserOrders" resultType="long">
+        SELECT COUNT(1)
+        FROM t_ticket_order
+        WHERE user_id = #{userId}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+    </select>
+
+</mapper>

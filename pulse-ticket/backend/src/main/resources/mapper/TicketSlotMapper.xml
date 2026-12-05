@@ -28,4 +28,20 @@
                 #{totalStock}, #{availableStock}, #{price}, #{saleStatus}, #{version})
     </insert>
 
+    <update id="deductStock">
+        UPDATE t_ticket_slot
+        SET available_stock = available_stock - 1,
+            version = version + 1
+        WHERE id = #{slotId}
+          AND available_stock &gt; 0
+    </update>
+
+    <update id="restoreStock">
+        UPDATE t_ticket_slot
+        SET available_stock = available_stock + 1,
+            version = version + 1
+        WHERE id = #{slotId}
+          AND available_stock &lt; total_stock
+    </update>
+
 </mapper>

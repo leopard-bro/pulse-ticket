@@ -1,0 +1,8 @@
+# Activated only when SPRING_PROFILES_ACTIVE includes 'bench' (e.g. dev,bench)
+logging:
+  level:
+    com.pulseticket.bench: INFO
+
+pulseticket:
+  bench:
+    enabled: true

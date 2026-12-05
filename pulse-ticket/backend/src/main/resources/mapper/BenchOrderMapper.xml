@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.BenchOrderMapper">
+
+    <!-- Baseline slow SQL: traditional OFFSET deep pagination causes massive random table lookups -->
+    <select id="selectLegacyDeepPage" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT id, order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+               id_card_hash, pay_amount, status, expire_at, created_at, paid_at, closed_at
+        FROM t_ticket_order
+        WHERE slot_id = #{slotId}
+        ORDER BY id ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- Optimization 1: Deferred Join scans covering secondary index idx_slot_status_id for IDs only, then joins -->
+    <select id="selectDeferredJoinDeepPage" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT o.id, o.order_no, o.user_id, o.spot_id, o.slot_id, o.visitor_id, o.visitor_name,
+               o.id_card_hash, o.pay_amount, o.status, o.expire_at, o.created_at, o.paid_at, o.closed_at
+        FROM t_ticket_order o
+        INNER JOIN (
+            SELECT id
+            FROM t_ticket_order
+            WHERE slot_id = #{slotId}
+            ORDER BY id ASC
+            LIMIT #{limit} OFFSET #{offset}
+        ) t ON o.id = t.id
+        ORDER BY o.id ASC
+    </select>
+
+    <!-- Optimization 2: Seek / Cursor pagination eliminates OFFSET scanning entirely -->
+    <select id="selectCursorDeepPage" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT id, order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+               id_card_hash, pay_amount, status, expire_at, created_at, paid_at, closed_at
+        FROM t_ticket_order
+        WHERE slot_id = #{slotId}
+          AND id &gt; #{lastId}
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

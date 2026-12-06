@@ -40,4 +40,6 @@ public interface TicketOrderMapper {
     long countTotalOrders();
 
     long countOrdersByStatus(@Param("status") int status);
+
+    int countPaidOrCheckedInByUserAndSpot(@Param("userId") Long userId, @Param("spotId") Long spotId);
 }

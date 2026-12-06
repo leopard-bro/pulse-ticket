@@ -34,6 +34,10 @@ public enum ErrorCode {
     TICKET_STATE_INVALID(40930, "电子门票状态异常，无法核销"),
     PAYMENT_SIGNATURE_INVALID(40130, "支付回调签名校验失败"),
 
+    // Spot Likes & Comments
+    COMMENT_NOT_FOUND(40440, "评论不存在或已删除"),
+    COMMENT_DELETE_FORBIDDEN(40340, "仅评论作者或管理员可删除该评论"),
+
     INTERNAL_ERROR(50000, "系统繁忙，请稍后重试");
 
     private final int code;

@@ -107,4 +107,12 @@
         SELECT COUNT(1) FROM t_ticket_order WHERE status = #{status}
     </select>
 
+    <select id="countPaidOrCheckedInByUserAndSpot" resultType="int">
+        SELECT COUNT(1)
+        FROM t_ticket_order
+        WHERE user_id = #{userId}
+          AND spot_id = #{spotId}
+          AND status IN (1, 4)
+    </select>
+
 </mapper>

@@ -24,4 +24,8 @@ public class SpotDetailVO {
     private BigDecimal basePrice;
     private Integer refundDeadlineHours;
     private Integer status;
+    private long likeCount;
+    private boolean likedByMe;
+    private long commentCount;
+    private Double avgRating;
 }

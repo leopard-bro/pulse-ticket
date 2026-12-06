@@ -2,6 +2,8 @@ package com.pulseticket.service;
 
 import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
+import com.pulseticket.common.security.AuthContext;
+import com.pulseticket.common.security.AuthUser;
 import com.pulseticket.domain.entity.ScenicSpot;
 import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.enums.TimeSlot;
@@ -24,17 +26,19 @@ public class SpotService {
     private final ScenicSpotMapper scenicSpotMapper;
     private final TicketSlotMapper ticketSlotMapper;
     private final MultiLevelSpotCacheService multiLevelSpotCacheService;
+    private final SpotInteractionService spotInteractionService;
 
     public List<SpotDetailVO> listActiveSpots(String city, String keyword) {
+        Long currentUserId = currentUserId();
         return scenicSpotMapper.selectActiveList(city, keyword).stream()
-                .map(this::toSpotVO)
+                .map(s -> toSpotVO(s, currentUserId))
                 .toList();
     }
 
     public SpotDetailVO getSpotDetail(Long spotId) {
         ScenicSpot spot = multiLevelSpotCacheService.getSpotDetail(spotId)
                 .orElseThrow(() -> new BizException(ErrorCode.SPOT_NOT_FOUND));
-        return toSpotVO(spot);
+        return toSpotVO(spot, currentUserId());
     }
 
     public List<SlotAvailabilityVO> listSpotSlots(Long spotId, LocalDate startDate, LocalDate endDate) {
@@ -56,7 +60,9 @@ public class SpotService {
                 .toList();
     }
 
-    private SpotDetailVO toSpotVO(ScenicSpot s) {
+    private SpotDetailVO toSpotVO(ScenicSpot s, Long currentUserId) {
+        SpotInteractionService.SpotInteractionStats stats =
+                spotInteractionService.getSpotStats(s.getId(), currentUserId);
         return SpotDetailVO.builder()
                 .id(s.getId())
                 .code(s.getCode())
@@ -70,7 +76,16 @@ public class SpotService {
                 .basePrice(s.getBasePrice())
                 .refundDeadlineHours(s.getRefundDeadlineHours())
                 .status(s.getStatus())
+                .likeCount(stats.likeCount())
+                .likedByMe(stats.likedByMe())
+                .commentCount(stats.commentCount())
+                .avgRating(stats.avgRating())
                 .build();
+    }
+
+    private Long currentUserId() {
+        AuthUser user = AuthContext.get();
+        return user == null ? null : user.userId();
     }
 
     private SlotAvailabilityVO toSlotVO(TicketSlot slot, LocalDateTime now) {

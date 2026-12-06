@@ -35,6 +35,11 @@ public interface TicketOrderMapper {
                                        @Param("offset") int offset,
                                        @Param("limit") int limit);
 
+    List<TicketOrder> selectUserOrdersByCursor(@Param("userId") Long userId,
+                                               @Param("status") Integer status,
+                                               @Param("cursorId") Long cursorId,
+                                               @Param("limit") int limit);
+
     long countUserOrders(@Param("userId") Long userId, @Param("status") Integer status);
 
     long countTotalOrders();

@@ -30,6 +30,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -168,37 +170,79 @@ public class SeckillService {
     }
 
     public PageResultVO<OrderVO> listMyOrders(Long userId, Integer status, int page, int size) {
+        return listMyOrders(userId, status, null, page, size);
+    }
+
+    public PageResultVO<OrderVO> listMyOrders(Long userId, Integer status, Long cursor, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 50);
-        int offset = (safePage - 1) * safeSize;
 
         long total = ticketOrderMapper.countUserOrders(userId, status);
-        List<TicketOrder> orders = total == 0
-                ? List.of()
-                : ticketOrderMapper.selectUserOrders(userId, status, offset, safeSize);
+        if (total == 0) {
+            return PageResultVO.<OrderVO>builder()
+                    .total(0)
+                    .page(safePage)
+                    .size(safeSize)
+                    .nextCursor(null)
+                    .hasMore(false)
+                    .records(List.of())
+                    .build();
+        }
 
-        Map<Long, ScenicSpot> spotMap = orders.stream()
-                .map(TicketOrder::getSpotId)
-                .distinct()
-                .map(scenicSpotMapper::selectById)
-                .filter(s -> s != null)
-                .collect(Collectors.toMap(ScenicSpot::getId, Function.identity(), (a, b) -> a));
+        List<TicketOrder> pageOrders;
+        boolean hasMore;
+        if (cursor != null || safePage == 1) {
+            List<TicketOrder> fetched = ticketOrderMapper.selectUserOrdersByCursor(userId, status, cursor, safeSize + 1);
+            hasMore = fetched.size() > safeSize;
+            pageOrders = hasMore ? fetched.subList(0, safeSize) : fetched;
+        } else {
+            int offset = (safePage - 1) * safeSize;
+            pageOrders = ticketOrderMapper.selectUserOrders(userId, status, offset, safeSize);
+            hasMore = (long) offset + pageOrders.size() < total;
+        }
 
-        Map<Long, TicketSlot> slotMap = orders.stream()
-                .map(TicketOrder::getSlotId)
-                .distinct()
-                .map(ticketSlotMapper::selectById)
-                .filter(s -> s != null)
-                .collect(Collectors.toMap(TicketSlot::getId, Function.identity(), (a, b) -> a));
+        String nextCursor = null;
+        if (hasMore && !pageOrders.isEmpty()) {
+            Long lastId = pageOrders.get(pageOrders.size() - 1).getId();
+            if (lastId != null) {
+                nextCursor = String.valueOf(lastId);
+            }
+        }
 
-        List<OrderVO> records = orders.stream()
-                .map(o -> toOrderVO(o, spotMap.get(o.getSpotId()), slotMap.get(o.getSlotId())))
+        Map<Long, ScenicSpot> spotMap = Map.of();
+        Map<Long, TicketSlot> slotMap = Map.of();
+        if (!pageOrders.isEmpty()) {
+            Set<Long> spotIds = pageOrders.stream()
+                    .map(TicketOrder::getSpotId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            if (!spotIds.isEmpty()) {
+                spotMap = scenicSpotMapper.selectByIds(spotIds).stream()
+                        .collect(Collectors.toMap(ScenicSpot::getId, Function.identity(), (a, b) -> a));
+            }
+
+            Set<Long> slotIds = pageOrders.stream()
+                    .map(TicketOrder::getSlotId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            if (!slotIds.isEmpty()) {
+                slotMap = ticketSlotMapper.selectByIds(slotIds).stream()
+                        .collect(Collectors.toMap(TicketSlot::getId, Function.identity(), (a, b) -> a));
+            }
+        }
+
+        Map<Long, ScenicSpot> finalSpotMap = spotMap;
+        Map<Long, TicketSlot> finalSlotMap = slotMap;
+        List<OrderVO> records = pageOrders.stream()
+                .map(o -> toOrderVO(o, finalSpotMap.get(o.getSpotId()), finalSlotMap.get(o.getSlotId())))
                 .toList();
 
         return PageResultVO.<OrderVO>builder()
                 .total(total)
                 .page(safePage)
                 .size(safeSize)
+                .nextCursor(nextCursor)
+                .hasMore(hasMore)
                 .records(records)
                 .build();
     }

@@ -89,6 +89,9 @@ CREATE TABLE t_ticket_order (
     CONSTRAINT uk_order_no UNIQUE (order_no)
 );
 
+CREATE INDEX idx_user_id_desc ON t_ticket_order (user_id, id);
+CREATE INDEX idx_user_status_id_desc ON t_ticket_order (user_id, status, id);
+
 CREATE TABLE t_payment_record (
     id                   BIGINT PRIMARY KEY AUTO_INCREMENT,
     pay_no               BIGINT         NOT NULL,

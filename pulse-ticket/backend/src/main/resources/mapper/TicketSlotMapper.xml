@@ -10,6 +10,16 @@
         WHERE id = #{id}
     </select>
 
+    <select id="selectByIds" resultType="com.pulseticket.domain.entity.TicketSlot">
+        SELECT id, spot_id, play_date, time_slot, sale_start_time, total_stock, available_stock,
+               price, sale_status, version, created_at, updated_at
+        FROM t_ticket_slot
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
     <select id="selectBySpotAndDateRange" resultType="com.pulseticket.domain.entity.TicketSlot">
         SELECT id, spot_id, play_date, time_slot, sale_start_time, total_stock, available_stock,
                price, sale_status, version, created_at, updated_at

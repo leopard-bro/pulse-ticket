@@ -10,9 +10,12 @@ const router = useRouter()
 const toast = useToastStore()
 
 const activeStatus = ref<number | undefined>(undefined)
-const page = ref(1)
 const size = 10
 const total = ref(0)
+const cursorStack = ref<(string | undefined)[]>([undefined])
+const pageIndex = ref(0)
+const nextCursor = ref<string | null>(null)
+const hasMore = ref(false)
 const orders = ref<OrderVO[]>([])
 const loading = ref(true)
 const processingOrder = ref('')
@@ -31,11 +34,13 @@ async function fetchOrders() {
   try {
     const res = await orderApi.myOrders({
       status: activeStatus.value,
-      page: page.value,
+      cursor: cursorStack.value[pageIndex.value],
       size
     })
     orders.value = res.records
     total.value = res.total
+    nextCursor.value = res.nextCursor ?? null
+    hasMore.value = Boolean(res.hasMore)
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : '加载订单列表失败')
   } finally {
@@ -43,9 +48,29 @@ async function fetchOrders() {
   }
 }
 
+function resetAndFetch() {
+  cursorStack.value = [undefined]
+  pageIndex.value = 0
+  nextCursor.value = null
+  hasMore.value = false
+  fetchOrders()
+}
+
 function selectTab(val: number | undefined) {
   activeStatus.value = val
-  page.value = 1
+  resetAndFetch()
+}
+
+function goPrevPage() {
+  if (pageIndex.value <= 0) return
+  pageIndex.value--
+  fetchOrders()
+}
+
+function goNextPage() {
+  if (!hasMore.value || !nextCursor.value) return
+  cursorStack.value[pageIndex.value + 1] = nextCursor.value
+  pageIndex.value++
   fetchOrders()
 }
 
@@ -57,6 +82,8 @@ async function handleCancelOrRefund(order: OrderVO) {
   try {
     await orderApi.cancel(order.orderNo)
     toast.success(order.status === 0 ? '订单已取消，库存已释放' : '退票成功！电子票已作废，双端库存已回补')
+    cursorStack.value = [undefined]
+    pageIndex.value = 0
     await fetchOrders()
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : '操作失败')
@@ -186,19 +213,19 @@ onMounted(fetchOrders)
         </div>
       </div>
 
-      <!-- Simple Pagination -->
-      <div v-if="total > size" class="flex justify-center gap-2 pt-4">
+      <!-- Cursor Pagination (Seek without OFFSET) -->
+      <div v-if="pageIndex > 0 || hasMore" class="flex items-center justify-center gap-2 pt-4">
         <button
-          :disabled="page <= 1"
-          @click="() => { page--; fetchOrders() }"
+          :disabled="pageIndex <= 0"
+          @click="goPrevPage"
           class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs disabled:opacity-40"
         >
           上一页
         </button>
-        <span class="px-3 py-1.5 text-xs text-slate-600 tabular-nums">第 {{ page }} 页</span>
+        <span class="px-3 py-1.5 text-xs text-slate-600 tabular-nums">第 {{ pageIndex + 1 }} 页 · 游标分页</span>
         <button
-          :disabled="page * size >= total"
-          @click="() => { page++; fetchOrders() }"
+          :disabled="!hasMore"
+          @click="goNextPage"
           class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs disabled:opacity-40"
         >
           下一页

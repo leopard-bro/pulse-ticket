@@ -1,8 +1,13 @@
 # PulseTicket（脉票）· 高并发文旅实名预约票务平台
 
+[![CI](https://github.com/leopard-bro/pulse-ticket/actions/workflows/ci.yml/badge.svg)](https://github.com/leopard-bro/pulse-ticket/actions/workflows/ci.yml)
+![Java](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.5-brightgreen)
+![Vue](https://img.shields.io/badge/Vue-3%20%2B%20TypeScript-42b883)
+
 > 全栈前后端分离项目：**JDK 21 + Spring Boot 3.4 + MyBatis + Flyway + MySQL 8.0 + Redis/Redisson + Caffeine + RabbitMQ + Vue 3 + TypeScript + Tailwind CSS**。
 > 面向热门文博景区（故宫、国博、南京博物院、三星堆等）整点放票高并发抢票场景，完整覆盖**游客实名预约 → 排队抢票 → 模拟收银台 HMAC 回调出票 → 二维码电子票 → 闸机扫码核销 / 退票回补 → 运营放票预热、双向对账与本地消息表监控**端到端闭环，并支持与 `TripWeaver` 多智能体行程规划系统联动查询余票。
-> 相关文档：[V2 完整架构蓝图](./pulse-ticket/docs/architecture-blueprint.md) · [压测与百万级慢 SQL 调优实测报告](./pulse-ticket/docs/benchmark-report.md)
+> 相关文档：[V2 完整架构蓝图](./pulse-ticket/docs/architecture-blueprint.md) · [压测与百万级慢 SQL 调优实测报告](./pulse-ticket/docs/benchmark-report.md) · [故障恢复与架构取舍手册](./pulse-ticket/docs/troubleshooting-and-tradeoffs.md)
 
 ---
 
@@ -50,7 +55,7 @@ flowchart TD
 - **常用实名出行人 (`/visitors`)**：单账号可绑定多名出行人，证件号经加盐 SHA-256 脱敏摘要存储，绝不明文落库。
 - **分时日历抢票 (`/spots/:id`)**：7 日横滑选场次、余票进度条、Lua 原子预扣与一人一票强校验、异步排队轮询弹窗。
 - **模拟收银台 (`/cashier/:orderNo`)**：15 分钟实时倒计时、模拟支付宝/微信渠道、HMAC-SHA256 签名异步回调、CAS 状态机严格互斥超时关单并事务内签发电子门票。
-- **订单管理与二维码电子票夹 (`/orders`, `/tickets`)**：前端实时渲染电子票二维码与核销码，支持未核销订单规则内一键退票（作废电子票 + 退款流水 + 双端库存回补 + 释放证件可立即重购）。
+- **订单管理与二维码电子票夹 (`/orders`, `/tickets`)**：游标分页 + 批量查询消除 `N+1`，前端实时渲染电子票二维码与核销码，支持未核销订单规则内一键退票（作废电子票 + 退款流水 + 双端库存回补 + 释放证件可立即重购）。
 
 ### 运营与闸机监控端 (`/admin`)
 - **监控大盘 (`/admin`)**：MySQL / Redis / RabbitMQ 连通性状态 + 全生命周期订单分布 + Outbox 积压监控。
@@ -65,29 +70,54 @@ flowchart TD
 
 ---
 
+## 界面预览（截图占位）
+
+> 截图文件请放入 [`pulse-ticket/docs/images/`](./pulse-ticket/docs/images/README.md)，放图后取消下方对应注释即可直接在 README 展示（当前保留占位表以避免未传图前出现裂图）。
+
+| 核心界面 | 建议截图文件 | 展示重点 |
+|---|---|---|
+| **游客端 · 分时抢票大厅** | `portal-seckill.png` | 7 日分时场次日历、余票进度条、实名出行人勾选与排队轮询弹窗 |
+| **模拟收银台 & 二维码电子票** | `cashier-eticket.png` | 15 分钟倒计时支付、HMAC-SHA256 回调出票与实时渲染的入园二维码 |
+| **运营端 · 监控大盘** | `admin-dashboard.png` | MySQL / Redis / RabbitMQ 连通性监控、全生命周期订单分布与 Outbox 状态 |
+| **运营端 · 预热与双向对账** | `admin-reconcile.png` | 景区排期放票、一键预热 Redis 与三方守恒对账日志（`consistent=1`） |
+| **全链路操作演示（GIF）** | `demo-flow.gif` | 30 秒完整呈现“预热 → 抢票排队 → 支付出票 → 扫码核销 / 退票回补” |
+
+<!-- 放入截图后取消以下注释即可展示：
+![游客端分时抢票](./pulse-ticket/docs/images/portal-seckill.png)
+![模拟收银台与电子票](./pulse-ticket/docs/images/cashier-eticket.png)
+![运营监控大盘](./pulse-ticket/docs/images/admin-dashboard.png)
+![排期预热与双向对账](./pulse-ticket/docs/images/admin-reconcile.png)
+![全链路演示动图](./pulse-ticket/docs/images/demo-flow.gif)
+-->
+
+---
+
 ## 3. 目录结构
 
 ```text
-pulse-ticket/
-├── README.md
-├── docs/
-│   ├── architecture-blueprint.md    # V2 完整架构蓝图
-│   └── benchmark-report.md          # 压测与百万级慢 SQL 实验手册与报告
-├── scripts/
-│   ├── use-jdk21.ps1                # 切换当前终端 JAVA_HOME 至本机 JDK 21
-│   ├── start-backend.ps1            # 启动后端（加 -Bench 参数开启压测对照 Profile）
-│   └── start-frontend.ps1           # 启动前端 Vite 开发服务
-├── deploy/
-│   ├── docker-compose.yml           # 仅中间件（MySQL:3308 / Redis:6380 / RabbitMQ:5672,15672）
-│   ├── docker-compose.full.yml      # 全栈一键部署（含 Backend:8090 + Frontend Nginx:3000）
-│   ├── nginx/default.conf
-│   └── .env.example
-├── benchmark/
-│   ├── generate_tokens.py           # 批量注册 1,000 压测用户并导出 tokens.csv
-│   ├── run_sql_tuning_experiment.py # 百万级订单灌数与三组深分页耗时/EXPLAIN 脚本
-│   └── jmeter/seckill_comparison.jmx
-├── backend/                         # Spring Boot 3.4.5 + JDK 21 后端
-└── frontend/                        # Vue 3 + TypeScript + Vite + Tailwind 前端
+├── .github/workflows/ci.yml                # GitHub Actions CI（Maven 测试 + 前端构建）
+└── pulse-ticket/
+    ├── README.md
+    ├── docs/
+    │   ├── architecture-blueprint.md       # V2 完整架构蓝图
+    │   ├── benchmark-report.md             # 压测与百万级慢 SQL 实验手册与报告
+    │   ├── troubleshooting-and-tradeoffs.md# 故障恢复、架构取舍与排障复盘手册
+    │   └── images/                         # README 界面截图与演示 GIF 目录
+    ├── scripts/
+    │   ├── use-jdk21.ps1                   # 切换当前终端 JAVA_HOME 至本机 JDK 21
+    │   ├── start-backend.ps1               # 启动后端（加 -Bench 参数开启压测对照 Profile）
+    │   └── start-frontend.ps1              # 启动前端 Vite 开发服务
+    ├── deploy/
+    │   ├── docker-compose.yml              # 仅中间件（MySQL:3308 / Redis:6380 / RabbitMQ:5672,15672）
+    │   ├── docker-compose.full.yml         # 全栈一键部署（含 Backend:8090 + Frontend Nginx:3000）
+    │   ├── nginx/default.conf
+    │   └── .env.example
+    ├── benchmark/
+    │   ├── generate_tokens.py              # 批量注册 1,000 压测用户并导出 tokens.csv
+    │   ├── run_sql_tuning_experiment.py    # 百万级订单灌数与三组深分页耗时/EXPLAIN 脚本
+    │   └── jmeter/seckill_comparison.jmx
+    ├── backend/                            # Spring Boot 3.4.5 + JDK 21 后端
+    └── frontend/                           # Vue 3 + TypeScript + Vite + Tailwind 前端
 ```
 
 ---

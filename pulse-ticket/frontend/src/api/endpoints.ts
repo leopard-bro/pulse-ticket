@@ -70,7 +70,7 @@ export const orderApi = {
     unwrap<SeckillResultVO>(http.post('/orders/seckill', payload)),
   pollResult: (orderNo: string) =>
     unwrap<SeckillResultVO>(http.get(`/orders/${orderNo}/result`)),
-  myOrders: (params?: { status?: number; page?: number; size?: number }) =>
+  myOrders: (params?: { status?: number; cursor?: string; page?: number; size?: number }) =>
     unwrap<PageResultVO<OrderVO>>(http.get('/orders/my', { params })),
   detail: (orderNo: string) => unwrap<OrderVO>(http.get(`/orders/${orderNo}`)),
   cancel: (orderNo: string) => unwrap<void>(http.post(`/orders/${orderNo}/cancel`))

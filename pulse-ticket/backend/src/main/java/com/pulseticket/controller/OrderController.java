@@ -42,13 +42,14 @@ public class OrderController {
         return ApiResult.ok(seckillService.getSeckillResult(userId, orderNo));
     }
 
-    @Operation(summary = "分页查询我的订单（按状态过滤命中联合覆盖索引）")
+    @Operation(summary = "游标/分页查询我的订单（批量查询消除 N+1，优先基于主键游标无 OFFSET 检索）")
     @GetMapping("/my")
     public ApiResult<PageResultVO<OrderVO>> myOrders(@RequestParam(required = false) Integer status,
+                                                     @RequestParam(required = false) Long cursor,
                                                      @RequestParam(defaultValue = "1") int page,
                                                      @RequestParam(defaultValue = "10") int size) {
         Long userId = AuthContext.require().userId();
-        return ApiResult.ok(seckillService.listMyOrders(userId, status, page, size));
+        return ApiResult.ok(seckillService.listMyOrders(userId, status, cursor, page, size));
     }
 
     @Operation(summary = "查询订单详情")

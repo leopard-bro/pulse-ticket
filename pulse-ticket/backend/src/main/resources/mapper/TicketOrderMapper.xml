@@ -77,17 +77,33 @@
           AND status = 1
     </update>
 
-    <!-- Uses covering index idx_user_status_ctime when status is filtered -->
+    <!-- Legacy offset fallback (prefer selectUserOrdersByCursor for zero-OFFSET seek pagination) -->
     <select id="selectUserOrders" resultType="com.pulseticket.domain.entity.TicketOrder">
-        SELECT order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+        SELECT id, order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
                pay_amount, status, expire_at, created_at, paid_at, closed_at
         FROM t_ticket_order
         WHERE user_id = #{userId}
         <if test="status != null">
             AND status = #{status}
         </if>
-        ORDER BY created_at DESC
+        ORDER BY id DESC
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- Uses idx_user_id_desc / idx_user_status_id_desc for keyset cursor seek without OFFSET -->
+    <select id="selectUserOrdersByCursor" resultType="com.pulseticket.domain.entity.TicketOrder">
+        SELECT id, order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
+               pay_amount, status, expire_at, created_at, paid_at, closed_at
+        FROM t_ticket_order
+        WHERE user_id = #{userId}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        <if test="cursorId != null">
+            AND id &lt; #{cursorId}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
     </select>
 
     <select id="countUserOrders" resultType="long">

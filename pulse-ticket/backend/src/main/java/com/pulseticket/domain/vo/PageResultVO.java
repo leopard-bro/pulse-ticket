@@ -15,5 +15,7 @@ public class PageResultVO<T> {
     private long total;
     private int page;
     private int size;
+    private String nextCursor;
+    private boolean hasMore;
     private List<T> records;
 }

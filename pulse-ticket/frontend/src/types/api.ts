@@ -132,6 +132,8 @@ export interface PageResultVO<T> {
   total: number
   page: number
   size: number
+  nextCursor?: string | null
+  hasMore?: boolean
   records: T[]
 }
 

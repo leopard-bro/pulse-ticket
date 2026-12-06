@@ -1,3 +1,6 @@
+DROP TABLE IF EXISTS t_comment_like;
+DROP TABLE IF EXISTS t_spot_comment;
+DROP TABLE IF EXISTS t_spot_like;
 DROP TABLE IF EXISTS t_stock_reconcile_log;
 DROP TABLE IF EXISTS t_local_message;
 DROP TABLE IF EXISTS t_e_ticket;
@@ -148,4 +151,36 @@ CREATE TABLE t_stock_reconcile_log (
     detail             VARCHAR(256) NOT NULL DEFAULT '',
     operator           VARCHAR(64)  NOT NULL DEFAULT 'SYSTEM',
     created_at         TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE t_spot_like (
+    id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+    spot_id    BIGINT    NOT NULL,
+    user_id    BIGINT    NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_spot_user UNIQUE (spot_id, user_id)
+);
+
+CREATE TABLE t_spot_comment (
+    id                BIGINT PRIMARY KEY AUTO_INCREMENT,
+    spot_id           BIGINT        NOT NULL,
+    user_id           BIGINT        NOT NULL,
+    parent_id         BIGINT        NOT NULL DEFAULT 0,
+    reply_to_user_id  BIGINT        NULL,
+    reply_to_nickname VARCHAR(64)   NOT NULL DEFAULT '',
+    rating            TINYINT       NOT NULL DEFAULT 5,
+    content           VARCHAR(1000) NOT NULL,
+    verified_visitor  TINYINT       NOT NULL DEFAULT 0,
+    like_count        INT           NOT NULL DEFAULT 0,
+    status            TINYINT       NOT NULL DEFAULT 1,
+    created_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE t_comment_like (
+    id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+    comment_id BIGINT    NOT NULL,
+    user_id    BIGINT    NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_comment_user UNIQUE (comment_id, user_id)
 );

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { spotApi } from '@/api/endpoints'
+import { useRouter } from 'vue-router'
+import { spotApi, spotInteractionApi } from '@/api/endpoints'
+import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import type { SpotDetailVO } from '@/types/api'
-import { Search, MapPin, Clock, CalendarOff, ArrowRight, ShieldCheck } from 'lucide-vue-next'
+import { Search, MapPin, Clock, CalendarOff, ArrowRight, ShieldCheck, Heart, MessageSquare, Star } from 'lucide-vue-next'
 
+const router = useRouter()
+const auth = useAuthStore()
 const toast = useToastStore()
 const spots = ref<SpotDetailVO[]>([])
 const brokenCovers = ref<Record<number, boolean>>({})
@@ -50,6 +54,27 @@ async function fetchSpots() {
 function selectCity(city: string) {
   selectedCity.value = city
   fetchSpots()
+}
+
+async function handleQuickLike(spot: SpotDetailVO) {
+  if (!auth.isAuthenticated) {
+    toast.info('请先登录后为心仪景点点赞')
+    router.push('/login')
+    return
+  }
+  const prevLiked = spot.likedByMe
+  const prevCount = spot.likeCount
+  spot.likedByMe = !prevLiked
+  spot.likeCount = Math.max(0, prevCount + (spot.likedByMe ? 1 : -1))
+  try {
+    const res = await spotInteractionApi.toggleSpotLike(spot.id)
+    spot.likedByMe = res.liked
+    spot.likeCount = res.likeCount
+  } catch (e: unknown) {
+    spot.likedByMe = prevLiked
+    spot.likeCount = prevCount
+    toast.error(e instanceof Error ? e.message : '点赞失败')
+  }
 }
 
 onMounted(fetchSpots)
@@ -180,7 +205,33 @@ onMounted(fetchSpots)
               </div>
             </div>
 
-            <div class="mt-4 pt-3 border-t border-ivory-200 flex items-center justify-between">
+            <!-- Interactive Stats Bar -->
+            <div class="mt-3 flex items-center gap-3 text-xs text-slate-500">
+              <button
+                type="button"
+                @click.prevent.stop="handleQuickLike(spot)"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border transition"
+                :class="
+                  spot.likedByMe
+                    ? 'bg-cinnabar-50 border-cinnabar-200 text-cinnabar-600 font-semibold'
+                    : 'bg-ivory-50 border-ivory-200 text-slate-600 hover:border-cinnabar-300 hover:text-cinnabar-600'
+                "
+                title="点赞景点"
+              >
+                <Heart class="w-3.5 h-3.5" :class="{ 'fill-cinnabar-600': spot.likedByMe }" />
+                <span class="tabular-nums">{{ spot.likeCount }}</span>
+              </button>
+              <span class="inline-flex items-center gap-1 tabular-nums">
+                <MessageSquare class="w-3.5 h-3.5 text-slate-400" />
+                {{ spot.commentCount }}
+              </span>
+              <span v-if="spot.avgRating !== null" class="inline-flex items-center gap-0.5 text-amber-600 font-medium tabular-nums ml-auto">
+                <Star class="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                {{ spot.avgRating.toFixed(1) }}
+              </span>
+            </div>
+
+            <div class="mt-3 pt-3 border-t border-ivory-200 flex items-center justify-between">
               <div>
                 <span v-if="Number(spot.basePrice) === 0" class="text-base font-bold text-emerald-700">免费预约</span>
                 <span v-else class="text-lg font-bold text-cinnabar-600 tabular-nums">

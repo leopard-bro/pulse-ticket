@@ -1,9 +1,14 @@
 package com.pulseticket.config;
 
 import com.pulseticket.common.IdCardCryptoUtil;
+import com.pulseticket.domain.entity.SpotComment;
 import com.pulseticket.domain.entity.User;
 import com.pulseticket.domain.entity.Visitor;
 import com.pulseticket.domain.enums.UserRole;
+import com.pulseticket.infrastructure.cache.SpotLikeStore;
+import com.pulseticket.mapper.ScenicSpotMapper;
+import com.pulseticket.mapper.SpotCommentMapper;
+import com.pulseticket.mapper.SpotLikeMapper;
 import com.pulseticket.mapper.UserMapper;
 import com.pulseticket.mapper.VisitorMapper;
 import lombok.RequiredArgsConstructor;
@@ -24,14 +29,18 @@ public class DemoAccountInitializer {
 
     private final UserMapper userMapper;
     private final VisitorMapper visitorMapper;
+    private final ScenicSpotMapper scenicSpotMapper;
+    private final SpotCommentMapper spotCommentMapper;
+    private final SpotLikeMapper spotLikeMapper;
+    private final SpotLikeStore spotLikeStore;
     private final PasswordEncoder passwordEncoder;
     private final IdCardCryptoUtil idCardCryptoUtil;
 
     @EventListener(ApplicationReadyEvent.class)
     public void seedDemoAccounts() {
         try {
-            ensureUser("admin", "系统管理员", "13800000001", UserRole.ADMIN);
-            ensureUser("gate01", "故宫午门检票员", "13800000002", UserRole.GATE_STAFF);
+            User admin = ensureUser("admin", "系统管理员", "13800000001", UserRole.ADMIN);
+            User gate = ensureUser("gate01", "故宫午门检票员", "13800000002", UserRole.GATE_STAFF);
             User demoUser = ensureUser("demo", "体验游客", "13800000003", UserRole.USER);
 
             if (demoUser != null && visitorMapper.selectByUserId(demoUser.getId()).isEmpty()) {
@@ -39,9 +48,66 @@ public class DemoAccountInitializer {
                 insertVisitor(demoUser.getId(), "陈景明", "320102199610084512", "13900000004", 0);
                 log.info("Seeded default demo visitors for account 'demo'");
             }
+
+            if (demoUser != null && admin != null && gate != null && spotCommentMapper.countAllActive() == 0) {
+                seedInitialSpotInteractions(demoUser, gate, admin);
+            }
         } catch (Exception ex) {
             log.warn("Demo account initialization skipped: {}", ex.getMessage());
         }
+    }
+
+    private void seedInitialSpotInteractions(User demo, User gate, User admin) {
+        if (scenicSpotMapper.selectById(1L) != null) {
+            SpotComment c1 = insertSeedComment(1L, demo.getId(), 0L, null, "", 5,
+                    "上午场 8:30 从午门入园人少景美！珍宝馆和钟表馆强烈建议预留两小时，电子票直接扫码进门非常丝滑。", 1, 12);
+            insertSeedComment(1L, gate.getId(), c1.getId(), demo.getId(), demo.getNickname(), 0,
+                    "感谢好评！温馨提示：周一常规闭馆，建议大家提前在脉票绑定好常用出行人再整点预约。", 0, 4);
+            insertSeedComment(1L, admin.getId(), 0L, null, "", 5,
+                    "红墙黄瓦在晴天太出片了，角楼日落和太和殿广场一定要走一圈。", 0, 6);
+            spotLikeMapper.insertIgnore(1L, gate.getId());
+            spotLikeMapper.insertIgnore(1L, admin.getId());
+            spotLikeStore.evict(1L);
+        }
+        if (scenicSpotMapper.selectById(2L) != null) {
+            insertSeedComment(2L, demo.getId(), 0L, null, "", 5,
+                    "古代中国基本陈列震撼到失语，后母戊鼎、四羊方尊和孝端皇后凤冠都在地下一层，免费预约性价比天花板！", 1, 9);
+            spotLikeMapper.insertIgnore(2L, demo.getId());
+            spotLikeStore.evict(2L);
+        }
+        if (scenicSpotMapper.selectById(3L) != null) {
+            insertSeedComment(3L, demo.getId(), 0L, null, "", 5,
+                    "民国馆的沉浸式街景和历史馆的竹林七贤砖画太值得看，一院六馆逛一整天都不腻。", 0, 7);
+            spotLikeMapper.insertIgnore(3L, gate.getId());
+            spotLikeStore.evict(3L);
+        }
+        if (scenicSpotMapper.selectById(4L) != null) {
+            insertSeedComment(4L, demo.getId(), 0L, null, "", 5,
+                    "新馆展陈灯光绝美！青铜神树、纵目面具和黄金面具近距离看太震撼了，建议下午场避开早高峰。", 0, 15);
+            spotLikeMapper.insertIgnore(4L, demo.getId());
+            spotLikeMapper.insertIgnore(4L, admin.getId());
+            spotLikeStore.evict(4L);
+        }
+        log.info("Seeded initial scenic spot comments and likes");
+    }
+
+    private SpotComment insertSeedComment(Long spotId, Long userId, Long parentId,
+                                          Long replyToUserId, String replyToNickname,
+                                          int rating, String content, int verifiedVisitor, int likeCount) {
+        SpotComment comment = SpotComment.builder()
+                .spotId(spotId)
+                .userId(userId)
+                .parentId(parentId)
+                .replyToUserId(replyToUserId)
+                .replyToNickname(replyToNickname)
+                .rating(rating)
+                .content(content)
+                .verifiedVisitor(verifiedVisitor)
+                .likeCount(likeCount)
+                .status(1)
+                .build();
+        spotCommentMapper.insert(comment);
+        return comment;
     }
 
     private User ensureUser(String username, String nickname, String phone, UserRole role) {

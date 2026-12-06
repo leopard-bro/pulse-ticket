@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.SpotCommentMapper">
+
+    <insert id="insert" parameterType="com.pulseticket.domain.entity.SpotComment"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_spot_comment (spot_id, user_id, parent_id, reply_to_user_id, reply_to_nickname,
+                                    rating, content, verified_visitor, like_count, status)
+        VALUES (#{spotId}, #{userId}, #{parentId}, #{replyToUserId}, #{replyToNickname},
+                #{rating}, #{content}, #{verifiedVisitor}, #{likeCount}, #{status})
+    </insert>
+
+    <select id="selectActiveById" resultType="com.pulseticket.domain.entity.SpotComment">
+        SELECT id, spot_id, user_id, parent_id, reply_to_user_id, reply_to_nickname,
+               rating, content, verified_visitor, like_count, status, created_at, updated_at
+        FROM t_spot_comment
+        WHERE id = #{id} AND status = 1
+    </select>
+
+    <select id="selectTopLevelBySpot" resultType="com.pulseticket.domain.entity.SpotComment">
+        SELECT id, spot_id, user_id, parent_id, reply_to_user_id, reply_to_nickname,
+               rating, content, verified_visitor, like_count, status, created_at, updated_at
+        FROM t_spot_comment
+        WHERE spot_id = #{spotId}
+          AND status = 1
+          AND parent_id = 0
+        <choose>
+            <when test="sortByHot">
+                ORDER BY like_count DESC, created_at DESC
+            </when>
+            <otherwise>
+                ORDER BY created_at DESC, id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectRepliesByParentIds" resultType="com.pulseticket.domain.entity.SpotComment">
+        SELECT id, spot_id, user_id, parent_id, reply_to_user_id, reply_to_nickname,
+               rating, content, verified_visitor, like_count, status, created_at, updated_at
+        FROM t_spot_comment
+        WHERE status = 1
+          AND parent_id IN
+        <foreach collection="parentIds" item="pid" open="(" separator="," close=")">
+            #{pid}
+        </foreach>
+        ORDER BY created_at ASC, id ASC
+    </select>
+
+    <select id="countTopLevelBySpot" resultType="long">
+        SELECT COUNT(1)
+        FROM t_spot_comment
+        WHERE spot_id = #{spotId} AND status = 1 AND parent_id = 0
+    </select>
+
+    <select id="countAllActiveBySpot" resultType="long">
+        SELECT COUNT(1)
+        FROM t_spot_comment
+        WHERE spot_id = #{spotId} AND status = 1
+    </select>
+
+    <select id="countAllActive" resultType="long">
+        SELECT COUNT(1) FROM t_spot_comment WHERE status = 1
+    </select>
+
+    <select id="selectAvgRatingBySpot" resultType="java.lang.Double">
+        SELECT AVG(rating * 1.0)
+        FROM t_spot_comment
+        WHERE spot_id = #{spotId} AND status = 1 AND parent_id = 0 AND rating &gt; 0
+    </select>
+
+    <update id="softDelete">
+        UPDATE t_spot_comment SET status = 0 WHERE id = #{id} AND status = 1
+    </update>
+
+    <update id="softDeleteRepliesByParentId">
+        UPDATE t_spot_comment SET status = 0 WHERE parent_id = #{parentId} AND status = 1
+    </update>
+
+    <insert id="insertCommentLike">
+        INSERT INTO t_comment_like (comment_id, user_id)
+        SELECT #{commentId}, #{userId}
+        WHERE NOT EXISTS (
+            SELECT 1 FROM t_comment_like WHERE comment_id = #{commentId} AND user_id = #{userId}
+        )
+    </insert>
+
+    <delete id="deleteCommentLike">
+        DELETE FROM t_comment_like
+        WHERE comment_id = #{commentId} AND user_id = #{userId}
+    </delete>
+
+    <select id="countCommentLikeByUser" resultType="int">
+        SELECT COUNT(1) FROM t_comment_like WHERE comment_id = #{commentId} AND user_id = #{userId}
+    </select>
+
+    <select id="selectLikedCommentIds" resultType="java.lang.Long">
+        SELECT comment_id
+        FROM t_comment_like
+        WHERE user_id = #{userId}
+          AND comment_id IN
+        <foreach collection="commentIds" item="cid" open="(" separator="," close=")">
+            #{cid}
+        </foreach>
+    </select>
+
+    <update id="incrementLikeCount">
+        UPDATE t_spot_comment SET like_count = like_count + 1 WHERE id = #{id} AND status = 1
+    </update>
+
+    <update id="decrementLikeCount">
+        UPDATE t_spot_comment SET like_count = like_count - 1 WHERE id = #{id} AND status = 1 AND like_count &gt; 0
+    </update>
+
+</mapper>

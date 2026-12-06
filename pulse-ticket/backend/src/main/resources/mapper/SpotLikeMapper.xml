@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.pulseticket.mapper.SpotLikeMapper">
+
+    <insert id="insertIgnore">
+        INSERT INTO t_spot_like (spot_id, user_id)
+        SELECT #{spotId}, #{userId}
+        WHERE NOT EXISTS (
+            SELECT 1 FROM t_spot_like WHERE spot_id = #{spotId} AND user_id = #{userId}
+        )
+    </insert>
+
+    <delete id="deleteBySpotAndUser">
+        DELETE FROM t_spot_like
+        WHERE spot_id = #{spotId} AND user_id = #{userId}
+    </delete>
+
+    <select id="selectUserIdsBySpotId" resultType="java.lang.Long">
+        SELECT user_id FROM t_spot_like WHERE spot_id = #{spotId}
+    </select>
+
+    <select id="countBySpotId" resultType="long">
+        SELECT COUNT(1) FROM t_spot_like WHERE spot_id = #{spotId}
+    </select>
+
+</mapper>

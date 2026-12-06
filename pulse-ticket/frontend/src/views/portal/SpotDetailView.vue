@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { orderApi, spotApi, visitorApi } from '@/api/endpoints'
+import { orderApi, spotApi, spotInteractionApi, visitorApi } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import type { SlotAvailabilityVO, SpotDetailVO, VisitorVO } from '@/types/api'
+import SpotCommentSection from '@/components/SpotCommentSection.vue'
 import {
   MapPin,
   Clock,
@@ -14,7 +15,10 @@ import {
   Zap,
   Loader2,
   CheckCircle2,
-  ArrowLeft
+  ArrowLeft,
+  Heart,
+  MessageSquare,
+  Star
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -194,6 +198,44 @@ function stockPercent(slot: SlotAvailabilityVO): number {
   return Math.max(0, Math.min(100, Math.round((slot.availableStock / slot.totalStock) * 100)))
 }
 
+const togglingSpotLike = ref(false)
+
+async function handleToggleSpotLike() {
+  if (!spot.value) return
+  if (!auth.isAuthenticated) {
+    toast.info('请先登录后为该景点点赞')
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  if (togglingSpotLike.value) return
+  togglingSpotLike.value = true
+  const prevLiked = spot.value.likedByMe
+  const prevCount = spot.value.likeCount
+  spot.value.likedByMe = !prevLiked
+  spot.value.likeCount = Math.max(0, prevCount + (spot.value.likedByMe ? 1 : -1))
+  try {
+    const res = await spotInteractionApi.toggleSpotLike(spot.value.id)
+    spot.value.likedByMe = res.liked
+    spot.value.likeCount = res.likeCount
+  } catch (e: unknown) {
+    spot.value.likedByMe = prevLiked
+    spot.value.likeCount = prevCount
+    toast.error(e instanceof Error ? e.message : '点赞失败')
+  } finally {
+    togglingSpotLike.value = false
+  }
+}
+
+function scrollToComments() {
+  document.getElementById('spot-comments')?.scrollIntoView({ behavior: 'smooth' })
+}
+
+function handleCommentStatsChanged(payload: { commentCount: number; avgRating: number | null }) {
+  if (!spot.value) return
+  spot.value.commentCount = payload.commentCount
+  spot.value.avgRating = payload.avgRating
+}
+
 onMounted(loadData)
 onUnmounted(stopPolling)
 </script>
@@ -227,7 +269,37 @@ onUnmounted(stopPolling)
         </div>
         <div class="lg:col-span-7 p-6 lg:p-8 flex flex-col justify-between">
           <div>
-            <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink-900">{{ spot.name }}</h1>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink-900">{{ spot.name }}</h1>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  @click="handleToggleSpotLike"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition shadow-sm"
+                  :class="
+                    spot.likedByMe
+                      ? 'bg-cinnabar-600 border-cinnabar-600 text-white hover:bg-cinnabar-700'
+                      : 'bg-ivory-50 border-ivory-300 text-ink-800 hover:border-cinnabar-400 hover:text-cinnabar-600'
+                  "
+                >
+                  <Heart class="w-4 h-4" :class="{ 'fill-current': spot.likedByMe }" />
+                  <span>{{ spot.likedByMe ? '已点赞' : '点赞' }}</span>
+                  <span class="tabular-nums opacity-90">({{ spot.likeCount }})</span>
+                </button>
+                <button
+                  type="button"
+                  @click="scrollToComments"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-ivory-300 bg-white hover:bg-ivory-100 text-xs font-medium text-ink-800 transition"
+                >
+                  <MessageSquare class="w-4 h-4 text-cinnabar-600" />
+                  <span class="tabular-nums">{{ spot.commentCount }} 条评论</span>
+                  <span v-if="spot.avgRating !== null" class="inline-flex items-center gap-0.5 text-amber-600 font-semibold ml-0.5">
+                    <Star class="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                    {{ spot.avgRating.toFixed(1) }}
+                  </span>
+                </button>
+              </div>
+            </div>
             <p class="mt-3 text-sm text-slate-600 leading-relaxed">{{ spot.summary }}</p>
 
             <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
@@ -411,6 +483,9 @@ onUnmounted(stopPolling)
           </div>
         </div>
       </div>
+
+      <!-- Visitor Reviews & Comment Section -->
+      <SpotCommentSection :spot-id="spot.id" @stats-changed="handleCommentStatsChanged" />
     </div>
 
     <!-- Quick Add Visitor Modal -->

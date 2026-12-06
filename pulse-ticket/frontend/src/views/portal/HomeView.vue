@@ -5,7 +5,7 @@ import { spotApi, spotInteractionApi } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import type { SpotDetailVO } from '@/types/api'
-import { Search, MapPin, Clock, CalendarOff, ArrowRight, ShieldCheck, Heart, MessageSquare, Star } from 'lucide-vue-next'
+import { Search, MapPin, Clock, CalendarOff, ArrowRight, ShieldCheck, Heart, MessageSquare, Star, Compass } from 'lucide-vue-next'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -176,6 +176,13 @@ onMounted(fetchSpots)
             </div>
             <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-ink-900/75 backdrop-blur text-white text-xs font-medium">
               {{ spot.city }}
+            </div>
+            <div
+              v-if="spot.virtualTourEnabled"
+              class="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-amber-400/95 text-ink-900 text-[11px] font-bold flex items-center gap-1 shadow"
+            >
+              <Compass class="w-3 h-3" />
+              支持 3D 实景漫游
             </div>
             <div
               class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur flex items-center gap-1"

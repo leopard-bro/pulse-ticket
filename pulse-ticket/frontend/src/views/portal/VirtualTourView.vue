@@ -1,0 +1,625 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import * as THREE from 'three'
+import { virtualTourApi } from '@/api/endpoints'
+import { useToastStore } from '@/stores/toast'
+import type { VirtualTourAccessVO, VirtualTourHotspotVO } from '@/types/api'
+import { getSceneFactory } from '@/three/sceneRegistry'
+import { CameraRig } from '@/three/CameraRig'
+import type { CameraMode, CameraPreset, LightingPreset, VirtualSceneHandle } from '@/three/types'
+import VirtualTourMiniMap from '@/components/VirtualTourMiniMap.vue'
+import {
+  ArrowLeft,
+  Compass,
+  Crosshair,
+  Eye,
+  Footprints,
+  Globe,
+  HelpCircle,
+  Loader2,
+  MapPin,
+  Navigation,
+  ShieldAlert,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Sunset,
+  Ticket,
+  X
+} from 'lucide-vue-next'
+
+const route = useRoute()
+const router = useRouter()
+const toast = useToastStore()
+
+const spotId = computed(() => Number(route.params.id))
+
+// Access & lifecycle state
+const phase = ref<'loading' | 'ready' | 'denied' | 'not-ready' | 'error'>('loading')
+const accessInfo = ref<VirtualTourAccessVO | null>(null)
+const errorMessage = ref('')
+
+// 3D runtime refs
+const canvasHost = ref<HTMLDivElement | null>(null)
+const cameraMode = ref<CameraMode>('first-person')
+const lightingPreset = ref<LightingPreset>('noon')
+const pointerLocked = ref(false)
+const presets = ref<CameraPreset[]>([])
+const activePresetId = ref<string>('aerial-overview')
+
+// Telemetry synced for HUD & MiniMap
+const playerX = ref(0)
+const playerZ = ref(6)
+const playerYaw = ref(0)
+const currentZone = ref('太和广场')
+
+// Interactive UI panels
+const selectedHotspot = ref<VirtualTourHotspotVO | null>(null)
+const showHotspotList = ref(false)
+const showHelp = ref(true)
+
+let renderer: THREE.WebGLRenderer | null = null
+let camera: THREE.PerspectiveCamera | null = null
+let sceneHandle: VirtualSceneHandle | null = null
+let cameraRig: CameraRig | null = null
+let animFrameId: number | null = null
+const raycaster = new THREE.Raycaster()
+const pointerNdc = new THREE.Vector2()
+
+function initThreeScene(info: VirtualTourAccessVO) {
+  const host = canvasHost.value
+  if (!host) return
+
+  const factory = getSceneFactory(info.sceneCode)
+  if (!factory) {
+    phase.value = 'not-ready'
+    errorMessage.value = '该景区 3D 场景尚未在前端注册，敬请期待。'
+    return
+  }
+
+  const width = host.clientWidth || window.innerWidth
+  const height = host.clientHeight || window.innerHeight
+
+  renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance'
+  })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setSize(width, height)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.08
+  host.innerHTML = ''
+  host.appendChild(renderer.domElement)
+
+  camera = new THREE.PerspectiveCamera(58, width / height, 0.25, 650)
+  sceneHandle = factory(info.hotspots || [])
+  sceneHandle.applyLighting(lightingPreset.value)
+  presets.value = sceneHandle.presets
+
+  if (info.customModelUrl) {
+    void sceneHandle.loadCustomGlb(info.customModelUrl)
+  }
+
+  cameraRig = new CameraRig(camera, renderer.domElement, sceneHandle, {
+    onHotspotClick: (clientX, clientY) => handleCanvasClick(clientX, clientY),
+    onModeChange: (m) => {
+      cameraMode.value = m
+    },
+    onPointerLockChange: (locked) => {
+      pointerLocked.value = locked
+    }
+  })
+
+  const clock = new THREE.Clock()
+  let lastHudSync = 0
+
+  const renderLoop = () => {
+    animFrameId = window.requestAnimationFrame(renderLoop)
+    const delta = clock.getDelta()
+    const elapsed = clock.elapsedTime
+
+    sceneHandle?.update(delta, elapsed)
+    cameraRig?.update(delta)
+
+    if (renderer && sceneHandle && camera) {
+      renderer.render(sceneHandle.scene, camera)
+    }
+
+    // Throttle reactive Vue telemetry updates (~15Hz) to preserve 60fps
+    if (elapsed - lastHudSync > 0.065 && cameraRig) {
+      lastHudSync = elapsed
+      const tel = cameraRig.getTelemetry()
+      playerX.value = tel.x
+      playerZ.value = tel.z
+      playerYaw.value = tel.yaw
+      currentZone.value = tel.zoneName
+    }
+  }
+  renderLoop()
+
+  window.addEventListener('resize', handleResize)
+  window.addEventListener('keydown', handleShortcutKey)
+}
+
+function handleResize() {
+  if (!canvasHost.value || !renderer || !camera) return
+  const w = canvasHost.value.clientWidth || window.innerWidth
+  const h = canvasHost.value.clientHeight || window.innerHeight
+  camera.aspect = w / h
+  camera.updateProjectionMatrix()
+  renderer.setSize(w, h)
+}
+
+function handleShortcutKey(e: KeyboardEvent) {
+  const target = e.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+  if (e.code === 'KeyV') {
+    toggleCameraMode()
+  } else if (e.code === 'KeyM') {
+    showHotspotList.value = !showHotspotList.value
+  } else if (e.code === 'KeyH') {
+    showHelp.value = !showHelp.value
+  }
+}
+
+function handleCanvasClick(clientX: number, clientY: number) {
+  if (!renderer || !camera || !sceneHandle) return
+  const rect = renderer.domElement.getBoundingClientRect()
+  pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1
+  pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1
+
+  raycaster.setFromCamera(pointerNdc, camera)
+  const hitTargets = sceneHandle.hotspots.map((h) => h.hitMesh)
+  const hits = raycaster.intersectObjects(hitTargets, false)
+  if (hits.length > 0) {
+    const hotspotId = hits[0].object.userData?.hotspotId as string | undefined
+    const matched = sceneHandle.hotspots.find((h) => h.data.id === hotspotId)
+    if (matched) {
+      selectedHotspot.value = matched.data
+    }
+  }
+}
+
+function switchCameraMode(mode: CameraMode) {
+  if (!cameraRig) return
+  if (mode === 'panoramic') {
+    const p = presets.value.find((item) => item.id === activePresetId.value) ?? presets.value[0]
+    cameraRig.setMode('panoramic', p)
+  } else {
+    cameraRig.setMode('first-person')
+  }
+  cameraMode.value = mode
+}
+
+function toggleCameraMode() {
+  switchCameraMode(cameraMode.value === 'first-person' ? 'panoramic' : 'first-person')
+}
+
+function selectPreset(preset: CameraPreset) {
+  activePresetId.value = preset.id
+  cameraRig?.flyToPreset(preset)
+}
+
+function selectLighting(preset: LightingPreset) {
+  lightingPreset.value = preset
+  sceneHandle?.applyLighting(preset)
+}
+
+function focusAndTeleport(hotspot: VirtualTourHotspotVO) {
+  selectedHotspot.value = hotspot
+  showHotspotList.value = false
+  cameraRig?.teleportTo(
+    hotspot.standX,
+    hotspot.standZ,
+    hotspot.lookAtX,
+    hotspot.lookAtY,
+    hotspot.lookAtZ
+  )
+}
+
+function engagePointerLock() {
+  cameraRig?.requestPointerLock()
+  toast.info('已进入沉浸准星视角，按 Esc 键可随时释放鼠标')
+}
+
+function cleanupThree() {
+  window.removeEventListener('resize', handleResize)
+  window.removeEventListener('keydown', handleShortcutKey)
+  if (animFrameId !== null) {
+    window.cancelAnimationFrame(animFrameId)
+    animFrameId = null
+  }
+  cameraRig?.dispose()
+  cameraRig = null
+  sceneHandle?.dispose()
+  sceneHandle = null
+  if (renderer) {
+    renderer.dispose()
+    renderer.domElement.remove()
+    renderer = null
+  }
+  camera = null
+}
+
+async function bootstrapTour() {
+  phase.value = 'loading'
+  errorMessage.value = ''
+  try {
+    const data = await virtualTourApi.getAccess(spotId.value)
+    accessInfo.value = data
+    phase.value = 'ready'
+    // Wait one microtask/frame for canvasHost v-show/v-if to mount
+    window.requestAnimationFrame(() => initThreeScene(data))
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : '加载 3D 虚拟景点失败'
+    errorMessage.value = msg
+    if (msg.includes('有效电子门票') || msg.includes('先购票')) {
+      phase.value = 'denied'
+    } else if (msg.includes('筹备中')) {
+      phase.value = 'not-ready'
+    } else {
+      phase.value = 'error'
+    }
+  }
+}
+
+onMounted(bootstrapTour)
+onUnmounted(cleanupThree)
+</script>
+
+<template>
+  <div class="relative w-screen h-screen overflow-hidden bg-[#0f172a] text-white select-none">
+    <!-- Loading Screen -->
+    <div
+      v-if="phase === 'loading'"
+      class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-gradient-to-br from-ink-900 via-[#1b2235] to-cinnabar-700/90 px-4 text-center"
+    >
+      <Loader2 class="w-10 h-10 text-amber-300 animate-spin mb-4" />
+      <h1 class="font-serif text-2xl font-bold tracking-wide text-amber-100">正在查验电子门票并构建 3D 虚拟景区…</h1>
+      <p class="text-xs text-slate-300 mt-2">正在初始化紫禁城中轴线程序化古建模型与 PBR 琉璃瓦材质</p>
+    </div>
+
+    <!-- Ticket Required Gate (403) -->
+    <div
+      v-else-if="phase === 'denied'"
+      class="absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-br from-ink-900 via-[#1a2234] to-[#3a1818] px-4"
+    >
+      <div class="max-w-md w-full bg-white/10 backdrop-blur-xl border border-amber-200/25 rounded-3xl p-8 text-center shadow-2xl">
+        <div class="w-14 h-14 rounded-2xl bg-cinnabar-600/90 text-amber-100 mx-auto flex items-center justify-center mb-4 shadow-lg">
+          <ShieldAlert class="w-7 h-7" />
+        </div>
+        <h1 class="font-serif text-2xl font-bold text-amber-100">需持有效电子门票入园</h1>
+        <p class="text-sm text-slate-200/90 mt-3 leading-relaxed">
+          {{ errorMessage }}
+        </p>
+        <p class="text-xs text-amber-200/75 mt-2">
+          完成购票并模拟支付签发电子票后即可解锁 3D 实景漫游（入园体验不会自动核销您的实体入园凭证）。
+        </p>
+        <div class="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+          <button
+            @click="router.push(`/spots/${spotId}`)"
+            class="px-5 py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow"
+          >
+            <Ticket class="w-4 h-4" />
+            前往抢票预约
+          </button>
+          <button
+            @click="router.push('/tickets')"
+            class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-medium"
+          >
+            查看我的电子票
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scene Coming Soon (404) / Generic Error -->
+    <div
+      v-else-if="phase === 'not-ready' || phase === 'error'"
+      class="absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-br from-ink-900 via-ink-800 to-slate-900 px-4"
+    >
+      <div class="max-w-md w-full bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-8 text-center shadow-2xl">
+        <div class="w-14 h-14 rounded-2xl bg-amber-500/20 text-amber-300 mx-auto flex items-center justify-center mb-4">
+          <Sparkles class="w-7 h-7" />
+        </div>
+        <h1 class="font-serif text-2xl font-bold text-white">
+          {{ phase === 'not-ready' ? '3D 虚拟建模场景筹备中' : '无法进入 3D 场景' }}
+        </h1>
+        <p class="text-sm text-slate-300 mt-3">{{ errorMessage }}</p>
+        <div class="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+          <button
+            @click="router.push('/spots/1')"
+            class="px-5 py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-500 text-white text-sm font-semibold"
+          >
+            先去体验故宫 3D 漫游
+          </button>
+          <button
+            @click="router.push('/')"
+            class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-medium"
+          >
+            返回景区大厅
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Viewport Three.js WebGL Canvas -->
+    <div ref="canvasHost" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+    <!-- PointerLock Reticle (only when locked in First-Person) -->
+    <div
+      v-if="phase === 'ready' && cameraMode === 'first-person' && pointerLocked"
+      class="pointer-events-none fixed inset-0 z-20 flex items-center justify-center"
+    >
+      <div class="w-3 h-3 rounded-full border-2 border-amber-200/90 bg-cinnabar-500/60 shadow"></div>
+    </div>
+
+    <!-- Floating Glassmorphic Imperial HUD -->
+    <template v-if="phase === 'ready' && accessInfo">
+      <!-- Top-Left: Back + Ticket Admission Badge + Live Zone -->
+      <div class="fixed top-4 left-4 z-20 flex flex-col gap-2 max-w-xs sm:max-w-sm">
+        <div class="flex items-center gap-2">
+          <button
+            @click="router.push('/tickets')"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-xs font-medium text-white shadow-lg transition"
+          >
+            <ArrowLeft class="w-3.5 h-3.5" />
+            退出漫游
+          </button>
+          <div class="px-3.5 py-2 rounded-xl bg-ink-900/80 backdrop-blur-md border border-amber-200/25 shadow-lg">
+            <div class="font-serif text-sm font-bold text-amber-100 leading-tight">{{ accessInfo.sceneTitle }}</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+          <span
+            v-if="accessInfo.accessMode === 'TICKET_HOLDER'"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/35 text-emerald-200 backdrop-blur-md shadow"
+          >
+            <Ticket class="w-3.5 h-3.5 text-emerald-400" />
+            已凭电子票 <code class="font-mono font-semibold">{{ accessInfo.ticketCode }}</code> 入园 · {{ accessInfo.visitorName }}
+          </span>
+          <span
+            v-else
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-950/80 border border-amber-300/40 text-amber-200 backdrop-blur-md shadow"
+          >
+            <Sparkles class="w-3.5 h-3.5 text-amber-300" />
+            管理员 3D 预览模式
+          </span>
+
+          <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ink-900/75 border border-white/15 text-slate-200 backdrop-blur-md">
+            <MapPin class="w-3 h-3 text-cinnabar-500" />
+            {{ currentZone }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Top-Center: First-Person <-> Panoramic Switcher + Contextual Presets -->
+      <div class="fixed top-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2">
+        <div class="flex items-center p-1 rounded-2xl bg-ink-900/85 backdrop-blur-md border border-amber-200/30 shadow-2xl">
+          <button
+            type="button"
+            @click="switchCameraMode('first-person')"
+            class="px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            :class="
+              cameraMode === 'first-person'
+                ? 'bg-cinnabar-600 text-white shadow'
+                : 'text-slate-300 hover:text-white'
+            "
+          >
+            <Footprints class="w-3.5 h-3.5" />
+            第一人称漫游
+          </button>
+          <button
+            type="button"
+            @click="switchCameraMode('panoramic')"
+            class="px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            :class="
+              cameraMode === 'panoramic'
+                ? 'bg-amber-500 text-ink-900 shadow'
+                : 'text-slate-300 hover:text-white'
+            "
+          >
+            <Globe class="w-3.5 h-3.5" />
+            全景鸟瞰
+          </button>
+          <span class="hidden sm:inline-block px-2 text-[10px] font-mono text-amber-200/75">[V]</span>
+        </div>
+
+        <!-- Panoramic Preset Pills -->
+        <div
+          v-if="cameraMode === 'panoramic'"
+          class="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-ink-900/75 backdrop-blur-md border border-white/15 shadow-lg"
+        >
+          <button
+            v-for="p in presets"
+            :key="p.id"
+            type="button"
+            @click="selectPreset(p)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition"
+            :class="
+              activePresetId === p.id
+                ? 'bg-amber-400/90 text-ink-900 font-semibold'
+                : 'text-slate-200 hover:bg-white/10'
+            "
+          >
+            {{ p.label }}
+          </button>
+        </div>
+
+        <!-- First-Person Optional PointerLock Button -->
+        <button
+          v-else-if="!pointerLocked"
+          type="button"
+          @click="engagePointerLock"
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink-900/75 hover:bg-ink-900 border border-white/15 text-[11px] text-amber-100 backdrop-blur-md shadow transition"
+        >
+          <Crosshair class="w-3 h-3 text-amber-300" />
+          开启沉浸准星（指针锁定）
+        </button>
+      </div>
+
+      <!-- Top-Right: Lighting Presets & Landmarks Drawer Toggle -->
+      <div class="fixed top-4 right-4 z-20 flex items-center gap-2">
+        <div class="flex items-center p-1 rounded-xl bg-ink-900/80 backdrop-blur-md border border-white/15 shadow-lg">
+          <button
+            type="button"
+            @click="selectLighting('morning')"
+            class="px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+            :class="lightingPreset === 'morning' ? 'bg-amber-200 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
+            title="清晨朝阳"
+          >
+            <Sunrise class="w-3.5 h-3.5" />
+            <span class="hidden md:inline">清晨</span>
+          </button>
+          <button
+            type="button"
+            @click="selectLighting('noon')"
+            class="px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+            :class="lightingPreset === 'noon' ? 'bg-sky-200 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
+            title="正午明朗"
+          >
+            <Sun class="w-3.5 h-3.5" />
+            <span class="hidden md:inline">正午</span>
+          </button>
+          <button
+            type="button"
+            @click="selectLighting('sunset')"
+            class="px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+            :class="lightingPreset === 'sunset' ? 'bg-orange-400 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
+            title="黄昏晚霞"
+          >
+            <Sunset class="w-3.5 h-3.5" />
+            <span class="hidden md:inline">黄昏</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          @click="showHotspotList = !showHotspotList"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-amber-200/30 text-xs font-medium text-amber-100 shadow-lg transition"
+        >
+          <Compass class="w-3.5 h-3.5 text-amber-300" />
+          <span>大殿导览 ({{ accessInfo.hotspots.length }})</span>
+        </button>
+
+        <button
+          type="button"
+          @click="showHelp = !showHelp"
+          class="p-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-slate-200 shadow-lg"
+          title="显示/隐藏操作说明 (H)"
+        >
+          <HelpCircle class="w-4 h-4" />
+        </button>
+      </div>
+
+      <!-- Landmarks Quick-Jump Popover -->
+      <div
+        v-if="showHotspotList"
+        class="fixed top-16 right-4 z-20 w-72 max-h-[65vh] overflow-y-auto bg-ink-900/90 backdrop-blur-xl border border-amber-200/25 rounded-2xl p-3 shadow-2xl space-y-1.5"
+      >
+        <div class="flex items-center justify-between px-2 py-1 border-b border-white/10">
+          <span class="font-serif text-sm font-bold text-amber-100">紫禁城中轴线地标</span>
+          <button @click="showHotspotList = false" class="text-slate-400 hover:text-white">
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+        <button
+          v-for="h in accessInfo.hotspots"
+          :key="h.id"
+          type="button"
+          @click="focusAndTeleport(h)"
+          class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-white/10 transition flex items-start justify-between gap-2"
+          :class="selectedHotspot?.id === h.id ? 'bg-cinnabar-600/30 border border-cinnabar-500/40' : ''"
+        >
+          <div>
+            <div class="text-xs font-bold text-amber-100">{{ h.title }}</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">{{ h.subtitle }}</div>
+          </div>
+          <Navigation class="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+        </button>
+      </div>
+
+      <!-- Selected Hotspot Cultural Guide Card (Bottom-Left) -->
+      <div
+        v-if="selectedHotspot"
+        class="fixed bottom-4 left-4 z-20 max-w-md bg-ink-900/90 backdrop-blur-xl border border-amber-200/35 rounded-2xl p-5 shadow-2xl"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="text-[11px] text-amber-300 font-medium">{{ selectedHotspot.era }}</div>
+            <h2 class="font-serif text-lg font-bold text-amber-50 mt-0.5">{{ selectedHotspot.title }}</h2>
+            <div class="text-xs text-slate-300">{{ selectedHotspot.subtitle }}</div>
+          </div>
+          <button
+            @click="selectedHotspot = null"
+            class="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <p class="mt-3 text-xs text-slate-200/95 leading-relaxed">
+          {{ selectedHotspot.description }}
+        </p>
+
+        <div class="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            @click="focusAndTeleport(selectedHotspot)"
+            class="px-3.5 py-2 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow"
+          >
+            <Navigation class="w-3.5 h-3.5" />
+            瞬移至此近观
+          </button>
+          <button
+            type="button"
+            @click="switchCameraMode(cameraMode === 'first-person' ? 'panoramic' : 'first-person')"
+            class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-100 text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <Eye class="w-3.5 h-3.5" />
+            切换{{ cameraMode === 'first-person' ? '全景鸟瞰' : '第一人称' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Controls Hint (Bottom-Left when no hotspot drawer open) -->
+      <div
+        v-else-if="showHelp"
+        class="fixed bottom-4 left-4 z-20 bg-ink-900/75 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 text-[11px] text-slate-200 shadow-xl space-y-1 max-w-xs"
+      >
+        <div class="font-semibold text-amber-200 flex items-center justify-between">
+          <span>{{ cameraMode === 'first-person' ? '第一人称漫游操控' : '全景鸟瞰操控' }}</span>
+          <button @click="showHelp = false" class="text-slate-400 hover:text-white ml-4">
+            <X class="w-3 h-3" />
+          </button>
+        </div>
+        <template v-if="cameraMode === 'first-person'">
+          <div><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">W A S D</kbd> / 方向键漫步 · <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">Shift</kbd> 疾步</div>
+          <div>按住左键拖拽环视 · 点击金色浮标查看大殿讲解</div>
+          <div>按 <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">V</kbd> 平滑切换全景鸟瞰视角</div>
+        </template>
+        <template v-else>
+          <div>左键拖拽 360° 环绕 · 滚轮缩放 · 右键平移</div>
+          <div>点击顶部机位胶囊可飞往经典打卡机位</div>
+          <div>按 <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">V</kbd> 平滑飞回第一人称站立点</div>
+        </template>
+      </div>
+
+      <!-- Bottom-Right: Live 2D Axis Mini-Map -->
+      <div class="fixed bottom-4 right-4 z-20 hidden sm:block">
+        <VirtualTourMiniMap
+          :player-x="playerX"
+          :player-z="playerZ"
+          :player-yaw="playerYaw"
+          :hotspots="accessInfo.hotspots"
+          :active-hotspot-id="selectedHotspot?.id"
+          @select-hotspot="focusAndTeleport"
+        />
+      </div>
+    </template>
+  </div>
+</template>

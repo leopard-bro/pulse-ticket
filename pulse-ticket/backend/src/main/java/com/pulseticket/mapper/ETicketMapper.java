@@ -18,6 +18,10 @@ public interface ETicketMapper {
 
     List<ETicket> selectByUserId(@Param("userId") Long userId, @Param("ticketStatus") Integer ticketStatus);
 
+    ETicket selectLatestValidByUserAndSpot(@Param("userId") Long userId, @Param("spotId") Long spotId);
+
+    List<Long> selectValidSpotIdsByUserId(@Param("userId") Long userId);
+
     int casCheckIn(@Param("ticketCode") String ticketCode,
                    @Param("checkedInAt") LocalDateTime checkedInAt,
                    @Param("checkedInBy") String checkedInBy);

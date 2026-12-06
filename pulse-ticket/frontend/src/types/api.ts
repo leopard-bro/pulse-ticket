@@ -48,6 +48,8 @@ export interface SpotDetailVO {
   likedByMe: boolean
   commentCount: number
   avgRating: number | null
+  virtualTourEnabled?: boolean
+  hasValidTicket?: boolean
 }
 
 export interface SpotLikeToggleVO {
@@ -126,6 +128,7 @@ export interface OrderVO {
   createdAt: string
   paidAt: string | null
   closedAt: string | null
+  virtualTourEnabled?: boolean
 }
 
 export interface PageResultVO<T> {
@@ -164,6 +167,39 @@ export interface ETicketVO {
   checkedInAt: string | null
   checkedInBy: string
   createdAt: string
+  virtualTourEnabled?: boolean
+}
+
+export interface VirtualTourHotspotVO {
+  id: string
+  title: string
+  subtitle: string
+  era: string
+  description: string
+  markerX: number
+  markerY: number
+  markerZ: number
+  standX: number
+  standZ: number
+  lookAtX: number
+  lookAtY: number
+  lookAtZ: number
+}
+
+export interface VirtualTourAccessVO {
+  spotId: number
+  spotCode: string
+  spotName: string
+  sceneCode: string
+  sceneTitle: string
+  sceneSubtitle: string
+  accessMode: 'TICKET_HOLDER' | 'ADMIN_PREVIEW'
+  ticketCode?: string | null
+  visitorName?: string | null
+  playDate?: string | null
+  timeSlotLabel?: string | null
+  customModelUrl?: string | null
+  hotspots: VirtualTourHotspotVO[]
 }
 
 export interface DashboardOverviewVO {

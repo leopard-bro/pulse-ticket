@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { orderApi } from '@/api/endpoints'
 import { useToastStore } from '@/stores/toast'
 import type { OrderVO } from '@/types/api'
-import { ClipboardList, CreditCard, RotateCcw, Ticket } from 'lucide-vue-next'
+import { ClipboardList, Compass, CreditCard, RotateCcw, Ticket } from 'lucide-vue-next'
 
 const router = useRouter()
 const toast = useToastStore()
@@ -189,6 +189,15 @@ onMounted(fetchOrders)
             >
               <CreditCard class="w-3.5 h-3.5" />
               去支付
+            </button>
+
+            <button
+              v-if="(order.status === 1 || order.status === 4) && order.virtualTourEnabled"
+              @click="router.push(`/spots/${order.spotId}/virtual-tour`)"
+              class="px-4 py-2 rounded-xl bg-gradient-to-r from-ink-900 to-cinnabar-700 hover:from-ink-800 hover:to-cinnabar-600 text-amber-100 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm"
+            >
+              <Compass class="w-3.5 h-3.5 text-amber-300" />
+              3D 漫游
             </button>
 
             <button

@@ -18,7 +18,8 @@ import {
   ArrowLeft,
   Heart,
   MessageSquare,
-  Star
+  Star,
+  Compass
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -266,6 +267,13 @@ onUnmounted(stopPolling)
           <span class="absolute top-4 left-4 px-3 py-1 rounded-full bg-ink-900/75 text-white text-xs font-medium">
             {{ spot.city }} · {{ spot.code }}
           </span>
+          <span
+            v-if="spot.virtualTourEnabled"
+            class="absolute bottom-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/95 text-ink-900 text-xs font-bold shadow"
+          >
+            <Compass class="w-3.5 h-3.5" />
+            支持 3D 实景漫游
+          </span>
         </div>
         <div class="lg:col-span-7 p-6 lg:p-8 flex flex-col justify-between">
           <div>
@@ -320,6 +328,41 @@ onUnmounted(stopPolling)
               <strong>实名预约须知：</strong>每张有效身份证件同一场次限购 1 张；开场前
               <strong>{{ spot.refundDeadlineHours }} 小时</strong>支持免费退票，未支付订单 15 分钟后自动释放库存。
             </div>
+          </div>
+
+          <!-- 3D Virtual Tour Banner -->
+          <div
+            v-if="spot.virtualTourEnabled"
+            class="mt-4 p-4 rounded-xl bg-gradient-to-r from-ink-900 via-ink-800 to-cinnabar-700 text-white flex flex-wrap items-center justify-between gap-3 shadow-sm"
+          >
+            <div>
+              <div class="font-serif text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                <Compass class="w-4 h-4 text-amber-300" />
+                3D 虚拟建模实景漫游（第一人称 ⇄ 全景鸟瞰）
+              </div>
+              <p class="text-[11px] text-slate-200 mt-0.5">
+                {{
+                  spot.hasValidTicket || auth.isAdmin
+                    ? '您已具备入园资格，可随时进入紫禁城中轴线 3D 沉浸漫游。'
+                    : '购买并支付本景区门票后即可解锁 3D 实景入园权限，自由行走过金水桥、登临太和殿。'
+                }}
+              </p>
+            </div>
+            <button
+              v-if="spot.hasValidTicket || auth.isAdmin"
+              type="button"
+              @click="router.push(`/spots/${spot.id}/virtual-tour`)"
+              class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-ink-900 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 shadow transition"
+            >
+              <Compass class="w-3.5 h-3.5" />
+              {{ auth.isAdmin && !spot.hasValidTicket ? '管理员 3D 预览' : '进入 3D 虚拟故宫' }}
+            </button>
+            <span
+              v-else
+              class="px-3 py-1.5 rounded-lg bg-white/15 border border-white/20 text-[11px] text-amber-100 shrink-0"
+            >
+              购票后解锁
+            </span>
           </div>
         </div>
       </div>

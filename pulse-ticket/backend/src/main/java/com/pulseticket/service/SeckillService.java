@@ -275,6 +275,7 @@ public class SeckillService {
                 .createdAt(o.getCreatedAt())
                 .paidAt(o.getPaidAt())
                 .closedAt(o.getClosedAt())
+                .virtualTourEnabled(spot != null && VirtualTourService.isSceneReady(spot.getCode()))
                 .build();
     }
 }

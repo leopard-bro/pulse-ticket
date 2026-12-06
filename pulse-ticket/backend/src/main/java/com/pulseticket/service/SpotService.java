@@ -7,9 +7,11 @@ import com.pulseticket.common.security.AuthUser;
 import com.pulseticket.domain.entity.ScenicSpot;
 import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.enums.TimeSlot;
+import com.pulseticket.domain.enums.UserRole;
 import com.pulseticket.domain.vo.SlotAvailabilityVO;
 import com.pulseticket.domain.vo.SpotDetailVO;
 import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
+import com.pulseticket.mapper.ETicketMapper;
 import com.pulseticket.mapper.ScenicSpotMapper;
 import com.pulseticket.mapper.TicketSlotMapper;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +19,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -25,20 +29,34 @@ public class SpotService {
 
     private final ScenicSpotMapper scenicSpotMapper;
     private final TicketSlotMapper ticketSlotMapper;
+    private final ETicketMapper eTicketMapper;
     private final MultiLevelSpotCacheService multiLevelSpotCacheService;
     private final SpotInteractionService spotInteractionService;
 
     public List<SpotDetailVO> listActiveSpots(String city, String keyword) {
-        Long currentUserId = currentUserId();
+        AuthUser user = AuthContext.get();
+        Long currentUserId = user == null ? null : user.userId();
+        boolean isAdmin = user != null && user.role() == UserRole.ADMIN;
+        Set<Long> validSpotIds = (currentUserId != null && !isAdmin)
+                ? new HashSet<>(eTicketMapper.selectValidSpotIdsByUserId(currentUserId))
+                : Set.of();
+
         return scenicSpotMapper.selectActiveList(city, keyword).stream()
-                .map(s -> toSpotVO(s, currentUserId))
+                .map(s -> toSpotVO(s, currentUserId, isAdmin || validSpotIds.contains(s.getId())))
                 .toList();
     }
 
     public SpotDetailVO getSpotDetail(Long spotId) {
         ScenicSpot spot = multiLevelSpotCacheService.getSpotDetail(spotId)
                 .orElseThrow(() -> new BizException(ErrorCode.SPOT_NOT_FOUND));
-        return toSpotVO(spot, currentUserId());
+        AuthUser user = AuthContext.get();
+        Long currentUserId = user == null ? null : user.userId();
+        boolean hasValidTicket = false;
+        if (user != null) {
+            hasValidTicket = user.role() == UserRole.ADMIN
+                    || eTicketMapper.selectLatestValidByUserAndSpot(currentUserId, spotId) != null;
+        }
+        return toSpotVO(spot, currentUserId, hasValidTicket);
     }
 
     public List<SlotAvailabilityVO> listSpotSlots(Long spotId, LocalDate startDate, LocalDate endDate) {
@@ -60,7 +78,7 @@ public class SpotService {
                 .toList();
     }
 
-    private SpotDetailVO toSpotVO(ScenicSpot s, Long currentUserId) {
+    private SpotDetailVO toSpotVO(ScenicSpot s, Long currentUserId, boolean hasValidTicket) {
         SpotInteractionService.SpotInteractionStats stats =
                 spotInteractionService.getSpotStats(s.getId(), currentUserId);
         return SpotDetailVO.builder()
@@ -80,12 +98,9 @@ public class SpotService {
                 .likedByMe(stats.likedByMe())
                 .commentCount(stats.commentCount())
                 .avgRating(stats.avgRating())
+                .virtualTourEnabled(VirtualTourService.isSceneReady(s.getCode()))
+                .hasValidTicket(hasValidTicket)
                 .build();
-    }
-
-    private Long currentUserId() {
-        AuthUser user = AuthContext.get();
-        return user == null ? null : user.userId();
     }
 
     private SlotAvailabilityVO toSlotVO(TicketSlot slot, LocalDateTime now) {

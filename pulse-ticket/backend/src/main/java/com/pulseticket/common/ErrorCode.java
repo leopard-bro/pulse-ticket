@@ -38,6 +38,10 @@ public enum ErrorCode {
     COMMENT_NOT_FOUND(40440, "评论不存在或已删除"),
     COMMENT_DELETE_FORBIDDEN(40340, "仅评论作者或管理员可删除该评论"),
 
+    // Virtual 3D Tour
+    VIRTUAL_TOUR_ACCESS_DENIED(40350, "需先购买该景区有效电子门票后方可进入 3D 虚拟景点"),
+    VIRTUAL_TOUR_NOT_READY(40450, "该景区的 3D 虚拟建模场景正在筹备中"),
+
     INTERNAL_ERROR(50000, "系统繁忙，请稍后重试");
 
     private final int code;

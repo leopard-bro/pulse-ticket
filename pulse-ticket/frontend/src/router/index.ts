@@ -12,6 +12,12 @@ const router = createRouter({
       component: () => import('@/views/AuthView.vue')
     },
     {
+      path: '/spots/:id/virtual-tour',
+      name: 'virtual-tour',
+      meta: { requiresAuth: true },
+      component: () => import('@/views/portal/VirtualTourView.vue')
+    },
+    {
       path: '/',
       component: PortalLayout,
       children: [

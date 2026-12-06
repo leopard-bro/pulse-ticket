@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -35,11 +37,13 @@ public class ETicketService {
         if (tickets.isEmpty()) {
             return List.of();
         }
-        Map<Long, ScenicSpot> spotMap = tickets.stream()
+        Set<Long> spotIds = tickets.stream()
                 .map(ETicket::getSpotId)
-                .distinct()
-                .map(scenicSpotMapper::selectById)
-                .filter(s -> s != null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ScenicSpot> spotMap = spotIds.isEmpty()
+                ? Map.of()
+                : scenicSpotMapper.selectByIds(spotIds).stream()
                 .collect(Collectors.toMap(ScenicSpot::getId, Function.identity(), (a, b) -> a));
 
         return tickets.stream()
@@ -105,6 +109,7 @@ public class ETicketService {
                 .checkedInAt(t.getCheckedInAt())
                 .checkedInBy(t.getCheckedInBy())
                 .createdAt(t.getCreatedAt())
+                .virtualTourEnabled(spot != null && VirtualTourService.isSceneReady(spot.getCode()))
                 .build();
     }
 }

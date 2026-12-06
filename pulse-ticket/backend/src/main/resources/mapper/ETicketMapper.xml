@@ -36,6 +36,24 @@
         ORDER BY id DESC
     </select>
 
+    <select id="selectLatestValidByUserAndSpot" resultType="com.pulseticket.domain.entity.ETicket">
+        SELECT id, ticket_code, order_no, user_id, spot_id, slot_id, visitor_name, id_card_masked,
+               play_date, time_slot, ticket_status, checked_in_at, checked_in_by, created_at, updated_at
+        FROM t_e_ticket
+        WHERE user_id = #{userId}
+          AND spot_id = #{spotId}
+          AND ticket_status IN (0, 1)
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectValidSpotIdsByUserId" resultType="java.lang.Long">
+        SELECT DISTINCT spot_id
+        FROM t_e_ticket
+        WHERE user_id = #{userId}
+          AND ticket_status IN (0, 1)
+    </select>
+
     <update id="casCheckIn">
         UPDATE t_e_ticket
         SET ticket_status = 1,

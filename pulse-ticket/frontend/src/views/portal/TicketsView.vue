@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ticketApi } from '@/api/endpoints'
 import { useToastStore } from '@/stores/toast'
 import type { ETicketVO } from '@/types/api'
 import QrCodeCanvas from '@/components/QrCodeCanvas.vue'
-import { Ticket, Copy, CheckCircle2 } from 'lucide-vue-next'
+import { Ticket, Copy, CheckCircle2, Compass, Sparkles } from 'lucide-vue-next'
 
+const router = useRouter()
 const toast = useToastStore()
 const tickets = ref<ETicketVO[]>([])
 const loading = ref(true)
@@ -126,6 +128,24 @@ onMounted(loadTickets)
             <div v-if="t.ticketStatus === 1 && t.checkedInAt" class="flex items-center gap-1 text-sky-700 pt-1">
               <CheckCircle2 class="w-3.5 h-3.5" />
               <span>已由 {{ t.checkedInBy }} 于 {{ t.checkedInAt }} 核销</span>
+            </div>
+
+            <div v-if="t.ticketStatus === 0 || t.ticketStatus === 1" class="pt-2">
+              <button
+                v-if="t.virtualTourEnabled"
+                @click="router.push(`/spots/${t.spotId}/virtual-tour`)"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-ink-900 to-cinnabar-700 hover:from-ink-800 hover:to-cinnabar-600 text-amber-100 text-xs font-semibold shadow-sm transition"
+              >
+                <Compass class="w-3.5 h-3.5 text-amber-300" />
+                进入 3D 虚拟景点漫游
+              </button>
+              <span
+                v-else
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ivory-100 border border-ivory-300 text-[11px] text-slate-500"
+              >
+                <Sparkles class="w-3 h-3 text-slate-400" />
+                3D 虚拟建模场景筹备中
+              </span>
             </div>
           </div>
         </div>

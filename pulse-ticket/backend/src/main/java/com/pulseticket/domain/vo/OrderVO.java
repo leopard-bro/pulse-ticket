@@ -30,4 +30,5 @@ public class OrderVO {
     private LocalDateTime createdAt;
     private LocalDateTime paidAt;
     private LocalDateTime closedAt;
+    private boolean virtualTourEnabled;
 }

@@ -28,4 +28,6 @@ public class SpotDetailVO {
     private boolean likedByMe;
     private long commentCount;
     private Double avgRating;
+    private boolean virtualTourEnabled;
+    private boolean hasValidTicket;
 }

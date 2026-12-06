@@ -17,6 +17,7 @@ import type {
   SpotLikeToggleVO,
   StockReconcileLog,
   UserProfile,
+  VirtualTourAccessVO,
   VisitorVO
 } from '@/types/api'
 
@@ -96,6 +97,11 @@ export const ticketApi = {
     unwrap<ETicketVO>(http.get(`/admin/tickets/${encodeURIComponent(ticketCode)}`)),
   checkIn: (ticketCode: string) =>
     unwrap<ETicketVO>(http.post(`/admin/tickets/${encodeURIComponent(ticketCode)}/check-in`))
+}
+
+export const virtualTourApi = {
+  getAccess: (spotId: number) =>
+    unwrap<VirtualTourAccessVO>(http.get(`/spots/${spotId}/virtual-tour/access`))
 }
 
 export const adminApi = {

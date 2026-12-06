@@ -5,7 +5,7 @@ import { orderApi, paymentApi } from '@/api/endpoints'
 import { useToastStore } from '@/stores/toast'
 import type { ETicketVO, OrderVO } from '@/types/api'
 import QrCodeCanvas from '@/components/QrCodeCanvas.vue'
-import { Clock, CreditCard, ShieldCheck, CheckCircle2, ArrowRight } from 'lucide-vue-next'
+import { Clock, CreditCard, ShieldCheck, CheckCircle2, ArrowRight, Compass } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -111,7 +111,15 @@ onUnmounted(() => {
         {{ issuedTicket.spotName }} · {{ issuedTicket.playDate }} {{ issuedTicket.timeSlotLabel }} · {{ issuedTicket.visitorName }}
       </div>
 
-      <div class="mt-7 flex items-center justify-center gap-3">
+      <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <button
+          v-if="issuedTicket.virtualTourEnabled"
+          @click="router.push(`/spots/${issuedTicket.spotId}/virtual-tour`)"
+          class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-ink-900 to-cinnabar-700 hover:from-ink-800 hover:to-cinnabar-600 text-amber-100 text-sm font-semibold inline-flex items-center gap-1.5 shadow-md transition"
+        >
+          <Compass class="w-4 h-4 text-amber-300" />
+          立即进入 3D 虚拟景点
+        </button>
         <button
           @click="router.push('/tickets')"
           class="px-5 py-2.5 rounded-xl bg-cinnabar-600 text-white text-sm font-semibold hover:bg-cinnabar-700 inline-flex items-center gap-1.5"

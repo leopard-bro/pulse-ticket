@@ -28,4 +28,5 @@ public class ETicketVO {
     private LocalDateTime checkedInAt;
     private String checkedInBy;
     private LocalDateTime createdAt;
+    private boolean virtualTourEnabled;
 }

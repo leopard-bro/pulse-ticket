@@ -70,25 +70,27 @@ flowchart TD
 
 ---
 
-## 界面预览（截图占位）
+## 界面预览与演示
 
-> 截图文件请放入 [`pulse-ticket/docs/images/`](./pulse-ticket/docs/images/README.md)，放图后取消下方对应注释即可直接在 README 展示（当前保留占位表以避免未传图前出现裂图）。
+### 全流程闭环演示（约 26 秒）
 
-| 核心界面 | 建议截图文件 | 展示重点 |
-|---|---|---|
-| **游客端 · 分时抢票大厅** | `portal-seckill.png` | 7 日分时场次日历、余票进度条、实名出行人勾选与排队轮询弹窗 |
-| **模拟收银台 & 二维码电子票** | `cashier-eticket.png` | 15 分钟倒计时支付、HMAC-SHA256 回调出票与实时渲染的入园二维码 |
-| **运营端 · 监控大盘** | `admin-dashboard.png` | MySQL / Redis / RabbitMQ 连通性监控、全生命周期订单分布与 Outbox 状态 |
-| **运营端 · 预热与双向对账** | `admin-reconcile.png` | 景区排期放票、一键预热 Redis 与三方守恒对账日志（`consistent=1`） |
-| **全链路操作演示（GIF）** | `demo-flow.gif` | 30 秒完整呈现“预热 → 抢票排队 → 支付出票 → 扫码核销 / 退票回补” |
+> 完整串联：**文旅大厅 → 选场次与出行人抢票排队 → 模拟收银台 HMAC-SHA256 回调出票 → 电子票二维码 → 闸机扫码核销 → 运营监控大盘与三方守恒对账**。
 
-<!-- 放入截图后取消以下注释即可展示：
-![游客端分时抢票](./pulse-ticket/docs/images/portal-seckill.png)
-![模拟收银台与电子票](./pulse-ticket/docs/images/cashier-eticket.png)
-![运营监控大盘](./pulse-ticket/docs/images/admin-dashboard.png)
-![排期预热与双向对账](./pulse-ticket/docs/images/admin-reconcile.png)
-![全链路演示动图](./pulse-ticket/docs/images/demo-flow.gif)
--->
+![PulseTicket 全流程闭环演示](./pulse-ticket/docs/images/demo-flow.gif)
+
+### 核心界面截图
+
+| 游客端 · 分时抢票 (`/spots/1`) | 模拟收银台 (`/cashier/:orderNo`) |
+|---|---|
+| ![游客端分时抢票](./pulse-ticket/docs/images/portal-seckill.png) | ![模拟收银台](./pulse-ticket/docs/images/cashier.png) |
+
+| 电子票二维码 (`/tickets`) | 运营监控大盘 (`/admin`) |
+|---|---|
+| ![电子票二维码](./pulse-ticket/docs/images/eticket-qr.png) | ![运营监控大盘](./pulse-ticket/docs/images/admin-dashboard.png) |
+
+| 双向对账与 Outbox 监控 (`/admin/monitor`) | 说明 |
+|---|---|
+| ![双向对账与 Outbox 监控](./pulse-ticket/docs/images/admin-reconcile.png) | 实时校验 `MySQL 余票 + 有效订单 == 总放票量` 并比对 Redis 库存（`consistent=1`），同步展示 `t_local_message` Broker Confirm 状态与异常重试入口。 |
 
 ---
 

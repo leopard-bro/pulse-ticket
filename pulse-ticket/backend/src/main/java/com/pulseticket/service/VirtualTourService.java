@@ -29,6 +29,7 @@ import java.util.Map;
 public class VirtualTourService {
 
     public static final String SCENE_PALACE_MUSEUM = "PALACE_MUSEUM";
+    public static final String SCENE_SANXINGDUI_MUSEUM = "SANXINGDUI_MUSEUM";
     public static final String ACCESS_TICKET_HOLDER = "TICKET_HOLDER";
     public static final String ACCESS_ADMIN_PREVIEW = "ADMIN_PREVIEW";
 
@@ -116,6 +117,74 @@ public class VirtualTourService {
                                     .markerX(0).markerY(22.5).markerZ(-98)
                                     .standX(0).standZ(-85)
                                     .lookAtX(0).lookAtY(12).lookAtZ(-98)
+                                    .build()
+                    )
+            ),
+            SCENE_SANXINGDUI_MUSEUM, new SceneDefinition(
+                    SCENE_SANXINGDUI_MUSEUM,
+                    "三星堆博物馆 · 古蜀青铜文明 3D 虚拟实景",
+                    "穿行“堆列三星”青铜幕墙新馆，近观一号青铜神树、青铜大立人、青铜纵目面具、黄金面具与金杖，探访古蜀祭祀坑遗址。",
+                    null,
+                    List.of(
+                            HotspotVO.builder()
+                                    .id("sanxingdui-eye-facade")
+                                    .title("堆列三星 · 古蜀之眼门厅")
+                                    .subtitle("三座覆土青铜斜坡体量新馆")
+                                    .era("三星堆新馆建筑地标")
+                                    .description("建筑以“堆列三星、古蜀之眼”为灵感，由三座倾斜的夯土砂岩与青铜幕墙体量错落交叠，悬挑玻璃天眼如纵目凝望鸭子河畔，串联古蜀遗址与现代展陈空间。")
+                                    .markerX(0).markerY(16.5).markerZ(42)
+                                    .standX(0).standZ(64)
+                                    .lookAtX(0).lookAtY(9.0).lookAtZ(36)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("sacred-bronze-tree")
+                                    .title("一号青铜神树")
+                                    .subtitle("通高 3.96 米 · 镇馆之宝")
+                                    .era("商代晚期（约公元前 1200 年）· 二号祭祀坑出土")
+                                    .description("由底座神山、树干、三层九枝及立于枝头的九只太阳神鸟组成，一条巨龙沿树干蜿蜒俯冲。象征沟通天地的“建木 / 扶桑”神树，展现古蜀先民瑰丽的宇宙观与高超铸铜工艺。")
+                                    .markerX(0).markerY(16.5).markerZ(0)
+                                    .standX(0).standZ(17)
+                                    .lookAtX(0).lookAtY(7.5).lookAtZ(0)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("bronze-standing-figure")
+                                    .title("青铜大立人像")
+                                    .subtitle("通高 2.608 米 · 东方青铜雕像之冠")
+                                    .era("商代晚期 · 二号祭祀坑出土")
+                                    .description("头戴高冠、身穿繁复纹饰窄袖半臂长袍、赤足立于兽面怪兽方座之上，夸张修长的双手在胸前呈环握姿态，学者推测其为古蜀集神权与王权于一身的大祭司或蜀王。")
+                                    .markerX(-24).markerY(11.2).markerZ(-8)
+                                    .standX(-12).standZ(2)
+                                    .lookAtX(-24).lookAtY(5.8).lookAtZ(-8)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("protruding-eye-mask")
+                                    .title("青铜纵目面具")
+                                    .subtitle("宽 1.38 米 · 千里眼顺风耳神格化身")
+                                    .era("商代晚期 · 二号祭祀坑出土")
+                                    .description("双目呈柱状大幅向前凸出长达 16 厘米，双耳向两侧充分展开，额间铸有卷云状夔龙额饰，被认为与古史记载中“纵目”的古蜀始祖蚕丛密切相关。")
+                                    .markerX(24).markerY(11.2).markerZ(-8)
+                                    .standX(12).standZ(2)
+                                    .lookAtX(24).lookAtY(5.8).lookAtZ(-8)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("gold-mask-scepter")
+                                    .title("黄金面具 · 金杖与青铜太阳轮")
+                                    .subtitle("古蜀王权礼器与太阳崇拜珍宝台")
+                                    .era("商代晚期 · 一/五号祭祀坑出土")
+                                    .description("纯金锤揲而成的黄金面具薄如蝉翼而光泽夺目；长 1.43 米的金杖精雕人头、鱼、鸟与箭纹，为最高权力象征；旁列五芒青铜太阳轮，印证古蜀浓厚的太阳崇拜。")
+                                    .markerX(0).markerY(10.8).markerZ(-32)
+                                    .standX(0).standZ(-18)
+                                    .lookAtX(0).lookAtY(5.0).lookAtZ(-32)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("sacrificial-pits")
+                                    .title("古蜀祭祀坑考古遗址区")
+                                    .subtitle("一至八号祭祀坑探方实景复原")
+                                    .era("1986 年发现，2020-2022 年新一轮考古发掘")
+                                    .description("北部遗址区按阶梯探方结构还原了古蜀大型祭祀掩埋坑现场，架设高空考古观测栈道与玻璃保护穹顶，再现象牙、青铜神坛与玉礼器层叠出土的震撼场景。")
+                                    .markerX(0).markerY(6.8).markerZ(-64)
+                                    .standX(0).standZ(-49)
+                                    .lookAtX(0).lookAtY(0.5).lookAtZ(-65)
                                     .build()
                     )
             )

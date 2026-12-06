@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import * as THREE from 'three'
 import { virtualTourApi } from '@/api/endpoints'
@@ -98,6 +98,7 @@ function initThreeScene(info: VirtualTourAccessVO) {
   sceneHandle = factory(info.hotspots || [])
   sceneHandle.applyLighting(lightingPreset.value)
   presets.value = sceneHandle.presets
+  activePresetId.value = sceneHandle.presets[0]?.id ?? ''
 
   if (info.customModelUrl) {
     void sceneHandle.loadCustomGlb(info.customModelUrl)
@@ -268,6 +269,13 @@ async function bootstrapTour() {
 
 onMounted(bootstrapTour)
 onUnmounted(cleanupThree)
+watch(spotId, () => {
+  cleanupThree()
+  selectedHotspot.value = null
+  showHotspotList.value = false
+  cameraMode.value = 'first-person'
+  bootstrapTour()
+})
 </script>
 
 <template>
@@ -279,7 +287,7 @@ onUnmounted(cleanupThree)
     >
       <Loader2 class="w-10 h-10 text-amber-300 animate-spin mb-4" />
       <h1 class="font-serif text-2xl font-bold tracking-wide text-amber-100">正在查验电子门票并构建 3D 虚拟景区…</h1>
-      <p class="text-xs text-slate-300 mt-2">正在初始化紫禁城中轴线程序化古建模型与 PBR 琉璃瓦材质</p>
+      <p class="text-xs text-slate-300 mt-2">正在初始化程序化 3D 建筑群、文物雕塑与 PBR 材质光照</p>
     </div>
 
     <!-- Ticket Required Gate (403) -->
@@ -359,161 +367,169 @@ onUnmounted(cleanupThree)
 
     <!-- Floating Glassmorphic Imperial HUD -->
     <template v-if="phase === 'ready' && accessInfo">
-      <!-- Top-Left: Back + Ticket Admission Badge + Live Zone -->
-      <div class="fixed top-4 left-4 z-20 flex flex-col gap-2 max-w-xs sm:max-w-sm">
-        <div class="flex items-center gap-2">
-          <button
-            @click="router.push('/tickets')"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-xs font-medium text-white shadow-lg transition"
-          >
-            <ArrowLeft class="w-3.5 h-3.5" />
-            退出漫游
-          </button>
-          <div class="px-3.5 py-2 rounded-xl bg-ink-900/80 backdrop-blur-md border border-amber-200/25 shadow-lg">
-            <div class="font-serif text-sm font-bold text-amber-100 leading-tight">{{ accessInfo.sceneTitle }}</div>
+      <!-- Unified Responsive Top Bar (prevents overlap at any viewport width) -->
+      <div class="fixed top-3 inset-x-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <!-- Top-Left: Back + Title + Ticket Admission Badge + Live Zone -->
+        <div class="flex flex-col gap-2 min-w-0 max-w-full sm:max-w-[340px] lg:max-w-[400px] pointer-events-auto">
+          <div class="flex items-center gap-2 min-w-0">
+            <button
+              @click="router.push('/tickets')"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-xs font-medium text-white shadow-lg transition whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft class="w-3.5 h-3.5" />
+              退出漫游
+            </button>
+            <div
+              class="px-3 py-2 rounded-xl bg-ink-900/80 backdrop-blur-md border border-amber-200/25 shadow-lg min-w-0"
+              :title="accessInfo.sceneTitle"
+            >
+              <div class="font-serif text-xs sm:text-sm font-bold text-amber-100 leading-tight truncate">
+                {{ accessInfo.sceneTitle }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span
+              v-if="accessInfo.accessMode === 'TICKET_HOLDER'"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/35 text-emerald-200 backdrop-blur-md shadow whitespace-nowrap"
+            >
+              <Ticket class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              已凭电子票 <code class="font-mono font-semibold">{{ accessInfo.ticketCode }}</code> 入园 · {{ accessInfo.visitorName }}
+            </span>
+            <span
+              v-else
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/80 border border-amber-300/40 text-amber-200 backdrop-blur-md shadow whitespace-nowrap"
+            >
+              <Sparkles class="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              管理员 3D 预览模式
+            </span>
+
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ink-900/75 border border-white/15 text-slate-200 backdrop-blur-md whitespace-nowrap">
+              <MapPin class="w-3 h-3 text-cinnabar-500 shrink-0" />
+              {{ currentZone }}
+            </span>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-[11px]">
-          <span
-            v-if="accessInfo.accessMode === 'TICKET_HOLDER'"
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/35 text-emerald-200 backdrop-blur-md shadow"
-          >
-            <Ticket class="w-3.5 h-3.5 text-emerald-400" />
-            已凭电子票 <code class="font-mono font-semibold">{{ accessInfo.ticketCode }}</code> 入园 · {{ accessInfo.visitorName }}
-          </span>
-          <span
-            v-else
-            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-950/80 border border-amber-300/40 text-amber-200 backdrop-blur-md shadow"
-          >
-            <Sparkles class="w-3.5 h-3.5 text-amber-300" />
-            管理员 3D 预览模式
-          </span>
+        <!-- Top-Center: First-Person <-> Panoramic Switcher + Contextual Presets -->
+        <div class="flex flex-col items-center gap-2 pointer-events-auto">
+          <div class="flex items-center p-1 rounded-2xl bg-ink-900/85 backdrop-blur-md border border-amber-200/30 shadow-2xl whitespace-nowrap">
+            <button
+              type="button"
+              @click="switchCameraMode('first-person')"
+              class="px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              :class="
+                cameraMode === 'first-person'
+                  ? 'bg-cinnabar-600 text-white shadow'
+                  : 'text-slate-300 hover:text-white'
+              "
+            >
+              <Footprints class="w-3.5 h-3.5" />
+              第一人称漫游
+            </button>
+            <button
+              type="button"
+              @click="switchCameraMode('panoramic')"
+              class="px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              :class="
+                cameraMode === 'panoramic'
+                  ? 'bg-amber-500 text-ink-900 shadow'
+                  : 'text-slate-300 hover:text-white'
+              "
+            >
+              <Globe class="w-3.5 h-3.5" />
+              全景鸟瞰
+            </button>
+            <span class="hidden sm:inline-block px-2 text-[10px] font-mono text-amber-200/75">[V]</span>
+          </div>
 
-          <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ink-900/75 border border-white/15 text-slate-200 backdrop-blur-md">
-            <MapPin class="w-3 h-3 text-cinnabar-500" />
-            {{ currentZone }}
-          </span>
-        </div>
-      </div>
+          <!-- Panoramic Preset Pills -->
+          <div
+            v-if="cameraMode === 'panoramic'"
+            class="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-ink-900/75 backdrop-blur-md border border-white/15 shadow-lg whitespace-nowrap"
+          >
+            <button
+              v-for="p in presets"
+              :key="p.id"
+              type="button"
+              @click="selectPreset(p)"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition"
+              :class="
+                activePresetId === p.id
+                  ? 'bg-amber-400/90 text-ink-900 font-semibold'
+                  : 'text-slate-200 hover:bg-white/10'
+              "
+            >
+              {{ p.label }}
+            </button>
+          </div>
 
-      <!-- Top-Center: First-Person <-> Panoramic Switcher + Contextual Presets -->
-      <div class="fixed top-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2">
-        <div class="flex items-center p-1 rounded-2xl bg-ink-900/85 backdrop-blur-md border border-amber-200/30 shadow-2xl">
+          <!-- First-Person Optional PointerLock Button -->
           <button
+            v-else-if="!pointerLocked"
             type="button"
-            @click="switchCameraMode('first-person')"
-            class="px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
-            :class="
-              cameraMode === 'first-person'
-                ? 'bg-cinnabar-600 text-white shadow'
-                : 'text-slate-300 hover:text-white'
-            "
+            @click="engagePointerLock"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink-900/75 hover:bg-ink-900 border border-white/15 text-[11px] text-amber-100 backdrop-blur-md shadow transition whitespace-nowrap"
           >
-            <Footprints class="w-3.5 h-3.5" />
-            第一人称漫游
-          </button>
-          <button
-            type="button"
-            @click="switchCameraMode('panoramic')"
-            class="px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
-            :class="
-              cameraMode === 'panoramic'
-                ? 'bg-amber-500 text-ink-900 shadow'
-                : 'text-slate-300 hover:text-white'
-            "
-          >
-            <Globe class="w-3.5 h-3.5" />
-            全景鸟瞰
-          </button>
-          <span class="hidden sm:inline-block px-2 text-[10px] font-mono text-amber-200/75">[V]</span>
-        </div>
-
-        <!-- Panoramic Preset Pills -->
-        <div
-          v-if="cameraMode === 'panoramic'"
-          class="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-ink-900/75 backdrop-blur-md border border-white/15 shadow-lg"
-        >
-          <button
-            v-for="p in presets"
-            :key="p.id"
-            type="button"
-            @click="selectPreset(p)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition"
-            :class="
-              activePresetId === p.id
-                ? 'bg-amber-400/90 text-ink-900 font-semibold'
-                : 'text-slate-200 hover:bg-white/10'
-            "
-          >
-            {{ p.label }}
+            <Crosshair class="w-3 h-3 text-amber-300" />
+            开启沉浸准星（指针锁定）
           </button>
         </div>
 
-        <!-- First-Person Optional PointerLock Button -->
-        <button
-          v-else-if="!pointerLocked"
-          type="button"
-          @click="engagePointerLock"
-          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink-900/75 hover:bg-ink-900 border border-white/15 text-[11px] text-amber-100 backdrop-blur-md shadow transition"
-        >
-          <Crosshair class="w-3 h-3 text-amber-300" />
-          开启沉浸准星（指针锁定）
-        </button>
-      </div>
+        <!-- Top-Right: Lighting Presets & Landmarks Drawer Toggle -->
+        <div class="flex items-center gap-1.5 pointer-events-auto whitespace-nowrap">
+          <div class="flex items-center p-1 rounded-xl bg-ink-900/80 backdrop-blur-md border border-white/15 shadow-lg">
+            <button
+              type="button"
+              @click="selectLighting('morning')"
+              class="px-2 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+              :class="lightingPreset === 'morning' ? 'bg-amber-200 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
+              title="清晨朝阳"
+            >
+              <Sunrise class="w-3.5 h-3.5" />
+              <span class="hidden xl:inline">清晨</span>
+            </button>
+            <button
+              type="button"
+              @click="selectLighting('noon')"
+              class="px-2 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+              :class="lightingPreset === 'noon' ? 'bg-sky-200 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
+              title="正午明朗"
+            >
+              <Sun class="w-3.5 h-3.5" />
+              <span class="hidden xl:inline">正午</span>
+            </button>
+            <button
+              type="button"
+              @click="selectLighting('sunset')"
+              class="px-2 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+              :class="lightingPreset === 'sunset' ? 'bg-orange-400 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
+              title="黄昏晚霞"
+            >
+              <Sunset class="w-3.5 h-3.5" />
+              <span class="hidden xl:inline">黄昏</span>
+            </button>
+          </div>
 
-      <!-- Top-Right: Lighting Presets & Landmarks Drawer Toggle -->
-      <div class="fixed top-4 right-4 z-20 flex items-center gap-2">
-        <div class="flex items-center p-1 rounded-xl bg-ink-900/80 backdrop-blur-md border border-white/15 shadow-lg">
           <button
             type="button"
-            @click="selectLighting('morning')"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
-            :class="lightingPreset === 'morning' ? 'bg-amber-200 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
-            title="清晨朝阳"
+            @click="showHotspotList = !showHotspotList"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-amber-200/30 text-xs font-medium text-amber-100 shadow-lg transition"
           >
-            <Sunrise class="w-3.5 h-3.5" />
-            <span class="hidden md:inline">清晨</span>
+            <Compass class="w-3.5 h-3.5 text-amber-300" />
+            <span>大殿导览 ({{ accessInfo.hotspots.length }})</span>
           </button>
+
           <button
             type="button"
-            @click="selectLighting('noon')"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
-            :class="lightingPreset === 'noon' ? 'bg-sky-200 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
-            title="正午明朗"
+            @click="showHelp = !showHelp"
+            class="p-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-slate-200 shadow-lg"
+            title="显示/隐藏操作说明 (H)"
           >
-            <Sun class="w-3.5 h-3.5" />
-            <span class="hidden md:inline">正午</span>
-          </button>
-          <button
-            type="button"
-            @click="selectLighting('sunset')"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] inline-flex items-center gap-1 transition"
-            :class="lightingPreset === 'sunset' ? 'bg-orange-400 text-ink-900 font-semibold' : 'text-slate-300 hover:text-white'"
-            title="黄昏晚霞"
-          >
-            <Sunset class="w-3.5 h-3.5" />
-            <span class="hidden md:inline">黄昏</span>
+            <HelpCircle class="w-4 h-4" />
           </button>
         </div>
-
-        <button
-          type="button"
-          @click="showHotspotList = !showHotspotList"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-amber-200/30 text-xs font-medium text-amber-100 shadow-lg transition"
-        >
-          <Compass class="w-3.5 h-3.5 text-amber-300" />
-          <span>大殿导览 ({{ accessInfo.hotspots.length }})</span>
-        </button>
-
-        <button
-          type="button"
-          @click="showHelp = !showHelp"
-          class="p-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-slate-200 shadow-lg"
-          title="显示/隐藏操作说明 (H)"
-        >
-          <HelpCircle class="w-4 h-4" />
-        </button>
       </div>
 
       <!-- Landmarks Quick-Jump Popover -->
@@ -522,7 +538,7 @@ onUnmounted(cleanupThree)
         class="fixed top-16 right-4 z-20 w-72 max-h-[65vh] overflow-y-auto bg-ink-900/90 backdrop-blur-xl border border-amber-200/25 rounded-2xl p-3 shadow-2xl space-y-1.5"
       >
         <div class="flex items-center justify-between px-2 py-1 border-b border-white/10">
-          <span class="font-serif text-sm font-bold text-amber-100">紫禁城中轴线地标</span>
+          <span class="font-serif text-sm font-bold text-amber-100">{{ accessInfo.spotName }} · 导览地标</span>
           <button @click="showHotspotList = false" class="text-slate-400 hover:text-white">
             <X class="w-4 h-4" />
           </button>
@@ -612,6 +628,7 @@ onUnmounted(cleanupThree)
       <!-- Bottom-Right: Live 2D Axis Mini-Map -->
       <div class="fixed bottom-4 right-4 z-20 hidden sm:block">
         <VirtualTourMiniMap
+          :scene-code="accessInfo.sceneCode"
           :player-x="playerX"
           :player-z="playerZ"
           :player-yaw="playerYaw"

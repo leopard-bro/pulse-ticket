@@ -3,9 +3,12 @@ package com.pulseticket;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulseticket.domain.entity.ETicket;
+import com.pulseticket.domain.entity.ScenicSpot;
 import com.pulseticket.domain.entity.TicketOrder;
 import com.pulseticket.domain.enums.TicketStatus;
+import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
 import com.pulseticket.mapper.ETicketMapper;
+import com.pulseticket.mapper.ScenicSpotMapper;
 import com.pulseticket.mapper.TicketOrderMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +47,12 @@ class VirtualTourAccessIntegrationTest {
 
     @Autowired
     private ETicketMapper eTicketMapper;
+
+    @Autowired
+    private ScenicSpotMapper scenicSpotMapper;
+
+    @Autowired
+    private MultiLevelSpotCacheService spotCacheService;
 
     @Test
     void shouldEnforceTicketGatedAccessAndPreserveTicketLifecycle() throws Exception {
@@ -198,5 +207,34 @@ class VirtualTourAccessIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessMode").value("ADMIN_PREVIEW"))
                 .andExpect(jsonPath("$.data.sceneCode").value("PALACE_MUSEUM"));
+
+        // 10. Sanxingdui Museum (SANXINGDUI_MUSEUM) is also enabled with 6 cultural hotspots
+        ScenicSpot sxd = ScenicSpot.builder()
+                .code("SANXINGDUI_MUSEUM")
+                .name("三星堆博物馆")
+                .city("成都")
+                .address("四川省德阳市广汉市西安路133号")
+                .coverUrl("")
+                .summary("古蜀文明专题博物馆")
+                .openHours("08:30-18:00")
+                .closedDays("")
+                .basePrice(new BigDecimal("72.00"))
+                .refundDeadlineHours(2)
+                .status(1)
+                .build();
+        scenicSpotMapper.insert(sxd);
+        spotCacheService.registerSpotId(sxd.getId());
+
+        mockMvc.perform(get("/api/v1/spots/" + sxd.getId() + "/virtual-tour/access")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(40350));
+
+        mockMvc.perform(get("/api/v1/spots/" + sxd.getId() + "/virtual-tour/access")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessMode").value("ADMIN_PREVIEW"))
+                .andExpect(jsonPath("$.data.sceneCode").value("SANXINGDUI_MUSEUM"))
+                .andExpect(jsonPath("$.data.hotspots.length()").value(6));
     }
 }

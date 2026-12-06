@@ -343,8 +343,8 @@ onUnmounted(stopPolling)
               <p class="text-[11px] text-slate-200 mt-0.5">
                 {{
                   spot.hasValidTicket || auth.isAdmin
-                    ? '您已具备入园资格，可随时进入紫禁城中轴线 3D 沉浸漫游。'
-                    : '购买并支付本景区门票后即可解锁 3D 实景入园权限，自由行走过金水桥、登临太和殿。'
+                    ? `您已具备入园资格，可随时进入「${spot.name}」3D 虚拟实景沉浸漫游。`
+                    : `购买并支付本景区门票后即可解锁「${spot.name}」3D 实景入园权限，支持第一人称漫步与全景鸟瞰自由切换。`
                 }}
               </p>
             </div>
@@ -355,7 +355,7 @@ onUnmounted(stopPolling)
               class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-ink-900 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 shadow transition"
             >
               <Compass class="w-3.5 h-3.5" />
-              {{ auth.isAdmin && !spot.hasValidTicket ? '管理员 3D 预览' : '进入 3D 虚拟故宫' }}
+              {{ auth.isAdmin && !spot.hasValidTicket ? '管理员 3D 预览' : '进入 3D 虚拟实景' }}
             </button>
             <span
               v-else

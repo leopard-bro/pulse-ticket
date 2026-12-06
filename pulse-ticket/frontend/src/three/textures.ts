@@ -299,3 +299,159 @@ export function createSkyDomeTexture(preset: LightingPreset): THREE.CanvasTextur
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
+
+/**
+ * Ancient Shu oxidized bronze patina texture (古蜀青铜绿锈与铜纹).
+ */
+export function createBronzePatinaTexture(repeatX = 3, repeatY = 3): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256)
+  const grad = ctx.createLinearGradient(0, 0, 256, 256)
+  grad.addColorStop(0.0, '#2e5d54')
+  grad.addColorStop(0.45, '#3f7368')
+  grad.addColorStop(0.75, '#4b5b49')
+  grad.addColorStop(1.0, '#375e56')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 256, 256)
+
+  // Mottled antique bronze oxidation patches
+  for (let i = 0; i < 650; i++) {
+    const x = (i * 89) % 256
+    const y = (i * 149) % 256
+    const r = 3 + (i % 9)
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(92, 165, 146, 0.16)' : i % 3 === 1 ? 'rgba(95, 76, 46, 0.18)' : 'rgba(22, 44, 39, 0.15)'
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  // Subtle engraved cloud-thunder spirals (云雷纹)
+  ctx.strokeStyle = 'rgba(205, 178, 114, 0.16)'
+  ctx.lineWidth = 2
+  for (let y = 16; y < 256; y += 64) {
+    for (let x = 16; x < 256; x += 64) {
+      ctx.strokeRect(x, y, 36, 36)
+      ctx.strokeRect(x + 8, y + 8, 20, 20)
+    }
+  }
+
+  return configureRepeatTexture(canvas, repeatX, repeatY)
+}
+
+/**
+ * Sanxingdui New Museum warm sandstone / rammed-earth architectural facade (堆列三星夯土砂岩幕墙).
+ */
+export function createSandstoneFacadeTexture(repeatX = 6, repeatY = 3): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256)
+  const grad = ctx.createLinearGradient(0, 0, 0, 256)
+  grad.addColorStop(0, '#c7b8a0')
+  grad.addColorStop(0.5, '#b8a68d')
+  grad.addColorStop(1, '#a39179')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 256, 256)
+
+  // Layered horizontal rammed-earth striations
+  for (let y = 0; y < 256; y += 16) {
+    ctx.fillStyle = y % 32 === 0 ? 'rgba(255, 245, 225, 0.08)' : 'rgba(65, 52, 38, 0.11)'
+    ctx.fillRect(0, y, 256, 6)
+  }
+  // Vertical architectural cladding joints
+  ctx.strokeStyle = 'rgba(60, 48, 35, 0.22)'
+  ctx.lineWidth = 1.5
+  for (let x = 0; x < 256; x += 64) {
+    ctx.beginPath()
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x, 256)
+    ctx.stroke()
+  }
+
+  return configureRepeatTexture(canvas, repeatX, repeatY)
+}
+
+/**
+ * Modern museum dark obsidian terrazzo floor with bronze inlay lines (博物馆黑金水磨石展厅地面).
+ */
+export function createMuseumTerrazzoTexture(repeatX = 24, repeatY = 24): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256)
+  ctx.fillStyle = '#242933'
+  ctx.fillRect(0, 0, 256, 256)
+
+  // Fine mineral terrazzo flecks
+  for (let i = 0; i < 900; i++) {
+    const x = (i * 67) % 256
+    const y = (i * 131) % 256
+    ctx.fillStyle = i % 5 === 0 ? 'rgba(212, 175, 95, 0.12)' : 'rgba(180, 195, 210, 0.08)'
+    ctx.fillRect(x, y, 2, 2)
+  }
+
+  // Sleek large-format floor slab joints with faint bronze trim
+  ctx.strokeStyle = 'rgba(185, 148, 76, 0.25)'
+  ctx.lineWidth = 2
+  ctx.strokeRect(2, 2, 252, 252)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(128, 0)
+  ctx.lineTo(128, 256)
+  ctx.moveTo(0, 128)
+  ctx.lineTo(256, 128)
+  ctx.stroke()
+
+  return configureRepeatTexture(canvas, repeatX, repeatY)
+}
+
+/**
+ * Archaeological excavation trench soil stratification (古蜀祭祀坑考古探方夯土剖面).
+ */
+export function createExcavationSoilTexture(repeatX = 6, repeatY = 2): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256)
+  const bands = ['#8d6f52', '#7d5f43', '#997a5a', '#6f533a', '#87684b', '#634932']
+  const bandH = 256 / bands.length
+  bands.forEach((col, i) => {
+    ctx.fillStyle = col
+    ctx.fillRect(0, i * bandH, 256, bandH + 1)
+  })
+  for (let i = 0; i < 1200; i++) {
+    const x = (i * 53) % 256
+    const y = (i * 97) % 256
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(240, 215, 180, 0.08)' : 'rgba(35, 22, 12, 0.12)'
+    ctx.fillRect(x, y, 4, 2)
+  }
+  return configureRepeatTexture(canvas, repeatX, repeatY)
+}
+
+/**
+ * Sleek dark-bronze museum gallery signboard plaque (三星堆展厅铭牌).
+ */
+export function createMuseumSignTexture(title: string, subtitle = ''): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 160)
+  const grad = ctx.createLinearGradient(0, 0, 512, 160)
+  grad.addColorStop(0, '#18242b')
+  grad.addColorStop(1, '#10181f')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 512, 160)
+
+  ctx.strokeStyle = '#d4a64a'
+  ctx.lineWidth = 6
+  ctx.strokeRect(8, 8, 496, 144)
+
+  // Subtle turquoise accent bar
+  ctx.fillStyle = '#3c8c7c'
+  ctx.fillRect(24, 24, 8, 112)
+
+  ctx.fillStyle = '#f5d98e'
+  ctx.font = 'bold 48px "Noto Serif SC", "Microsoft YaHei", serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(title, 266, subtitle ? 64 : 82)
+
+  if (subtitle) {
+    ctx.fillStyle = '#9dd4c6'
+    ctx.font = '24px "Inter", "Microsoft YaHei", sans-serif'
+    ctx.fillText(subtitle, 266, 116)
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  return tex
+}

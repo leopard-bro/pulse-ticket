@@ -55,7 +55,7 @@
     "PALACE_MUSEUM": {
       "taihe-hall": {
         "url": "/models/palace/taihe-hall.glb",
-        "enabled": false,
+        "enabled": true,
         "label": "太和殿主殿",
         "scaleMultiplier": 1,
         "rotationDeg": 0,
@@ -63,7 +63,7 @@
       },
       "zhonghe-hall": {
         "url": "/models/palace/zhonghe-hall.glb",
-        "enabled": false,
+        "enabled": true,
         "label": "中和殿",
         "scaleMultiplier": 1,
         "rotationDeg": 0,
@@ -71,7 +71,7 @@
       },
       "baohe-hall": {
         "url": "/models/palace/baohe-hall.glb",
-        "enabled": false,
+        "enabled": true,
         "label": "保和殿",
         "scaleMultiplier": 1,
         "rotationDeg": 0,
@@ -79,7 +79,7 @@
       },
       "bronze-lion-west": {
         "url": "/models/palace/bronze-lion-west.glb",
-        "enabled": false,
+        "enabled": true,
         "label": "太和门西铜狮",
         "scaleMultiplier": 1,
         "rotationDeg": 0,
@@ -87,7 +87,7 @@
       },
       "bronze-lion-east": {
         "url": "/models/palace/bronze-lion-east.glb",
-        "enabled": false,
+        "enabled": true,
         "label": "太和门东铜狮",
         "scaleMultiplier": 1,
         "rotationDeg": 0,

@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { VirtualTourHotspotVO } from '@/types/api'
 import type {
+  BakedLightmapController,
+  BakedLightmapState,
   CameraPreset,
   ColliderBox,
   HotspotRuntime,
@@ -25,6 +27,7 @@ import {
 } from '../textures'
 import { EnvironmentRig } from '../environment'
 import { ModelSlotManager } from '../modelSlots'
+import { loadBakedLightmapHall, type BakedHallResult } from '../bakedLightmap'
 
 /**
  * Builds an authentic curved Chinese imperial hip roof (举折庑殿顶 + 飞檐翘角)
@@ -386,6 +389,11 @@ export function createForbiddenCityScene(
   proceduralRoot.name = 'ForbiddenCityProceduralRoot'
   scene.add(proceduralRoot)
 
+  // Architectural base geometry replaced by Blender Cycles GI baked imperial axis when enabled
+  const proceduralAxisShell = new THREE.Group()
+  proceduralAxisShell.name = 'ForbiddenCityProceduralAxisShell'
+  proceduralRoot.add(proceduralAxisShell)
+
   const customModelContainer = new THREE.Group()
   customModelContainer.name = 'CustomGlbModelContainer'
   scene.add(customModelContainer)
@@ -744,7 +752,7 @@ export function createForbiddenCityScene(
     for (let i = 0; i < steps; i++) {
       const sh = dy * (i + 1)
       const sz = zBottom + dz * (i + 0.5)
-      addBox(proceduralRoot, width, sh, Math.abs(dz) + 0.08, x, yBottom + sh / 2, sz, matMarble, true, true)
+      addBox(proceduralAxisShell, width, sh, Math.abs(dz) + 0.08, x, yBottom + sh / 2, sz, matMarble, true, true)
     }
 
     const length = Math.hypot(zTop - zBottom, yTop - yBottom)
@@ -755,7 +763,7 @@ export function createForbiddenCityScene(
       rail.position.set(x + side * (width / 2 + 0.22), (yBottom + yTop) / 2 + 0.35, (zBottom + zTop) / 2)
       rail.rotation.x = dirSign * slopeAngle
       rail.castShadow = true
-      proceduralRoot.add(rail)
+      proceduralAxisShell.add(rail)
     }
 
     if (hasImperialSlab) {
@@ -763,7 +771,7 @@ export function createForbiddenCityScene(
       slab.position.set(x, (yBottom + yTop) / 2 + 0.18, (zBottom + zTop) / 2)
       slab.rotation.x = dirSign * slopeAngle
       slab.receiveShadow = true
-      proceduralRoot.add(slab)
+      proceduralAxisShell.add(slab)
     }
   }
 
@@ -802,10 +810,10 @@ export function createForbiddenCityScene(
   groundMesh.rotation.x = -Math.PI / 2
   groundMesh.position.set(0, 0, -13)
   groundMesh.receiveShadow = true
-  proceduralRoot.add(groundMesh)
+  proceduralAxisShell.add(groundMesh)
 
   // Raised central white-marble imperial road (御道)
-  addBox(proceduralRoot, 7.6, 0.08, 178, 0, 0.04, 15, matImperialPath, false, true)
+  addBox(proceduralAxisShell, 7.6, 0.08, 178, 0, 0.04, 15, matImperialPath, false, true)
 
   // ===== 5. 午门 (Meridian Gate / Wufenglou, z = +72) =====
   const meridianGroup = new THREE.Group()
@@ -813,17 +821,17 @@ export function createForbiddenCityScene(
 
   const bastH = 8.8
   const bastD = 14
-  addContactShadow(meridianGroup, 78, 20, 0, 0, 72, 0.5)
-  addBox(meridianGroup, 6.1, bastH, bastD, -6.45, bastH / 2, 72, matCrimsonWall)
-  addBox(meridianGroup, 6.1, bastH, bastD, 6.45, bastH / 2, 72, matCrimsonWall)
-  addBox(meridianGroup, 22.5, bastH, bastD, -24.75, bastH / 2, 72, matCrimsonWall)
-  addBox(meridianGroup, 22.5, bastH, bastD, 24.75, bastH / 2, 72, matCrimsonWall)
-  addBox(meridianGroup, 72, 2.8, bastD, 0, bastH - 1.4, 72, matCrimsonWall)
-  addBox(meridianGroup, 72.4, 0.55, bastD + 0.4, 0, bastH + 0.25, 72, matMarbleBright)
+  addContactShadow(proceduralAxisShell, 78, 20, 0, 0, 72, 0.5)
+  addBox(proceduralAxisShell, 6.1, bastH, bastD, -6.45, bastH / 2, 72, matCrimsonWall)
+  addBox(proceduralAxisShell, 6.1, bastH, bastD, 6.45, bastH / 2, 72, matCrimsonWall)
+  addBox(proceduralAxisShell, 22.5, bastH, bastD, -24.75, bastH / 2, 72, matCrimsonWall)
+  addBox(proceduralAxisShell, 22.5, bastH, bastD, 24.75, bastH / 2, 72, matCrimsonWall)
+  addBox(proceduralAxisShell, 72, 2.8, bastD, 0, bastH - 1.4, 72, matCrimsonWall)
+  addBox(proceduralAxisShell, 72.4, 0.55, bastD + 0.4, 0, bastH + 0.25, 72, matMarbleBright)
   addPlaque(meridianGroup, '午门', 0, 7.3, 79.15, 3.8, 1.8)
 
-  addBox(meridianGroup, 11, bastH, 26, -34.5, bastH / 2, 85, matCrimsonWall)
-  addBox(meridianGroup, 11, bastH, 26, 34.5, bastH / 2, 85, matCrimsonWall)
+  addBox(proceduralAxisShell, 11, bastH, 26, -34.5, bastH / 2, 85, matCrimsonWall)
+  addBox(proceduralAxisShell, 11, bastH, 26, 34.5, bastH / 2, 85, matCrimsonWall)
 
   buildPalaceHall({
     name: 'MeridianMainHall',
@@ -885,8 +893,8 @@ export function createForbiddenCityScene(
   const bridgeXs = [-25, -13, 0, 13, 25]
   const bridgeWidths = [4.2, 4.6, 7.0, 4.6, 4.2]
 
-  addBox(proceduralRoot, 156, 0.4, 0.8, 0, 0.2, 48.8, matMarbleBright)
-  addBox(proceduralRoot, 156, 0.4, 0.8, 0, 0.2, 39.2, matMarbleBright)
+  addBox(proceduralAxisShell, 156, 0.4, 0.8, 0, 0.2, 48.8, matMarbleBright)
+  addBox(proceduralAxisShell, 156, 0.4, 0.8, 0, 0.2, 39.2, matMarbleBright)
 
   const riverGaps: Array<[number, number]> = [
     [-76, -27.3],
@@ -897,8 +905,8 @@ export function createForbiddenCityScene(
     [27.3, 76]
   ]
   for (const [gx1, gx2] of riverGaps) {
-    addBalustradeRow(proceduralRoot, gx1, 48.8, gx2, 48.8, 0.2, 3.8)
-    addBalustradeRow(proceduralRoot, gx1, 39.2, gx2, 39.2, 0.2, 3.8)
+    addBalustradeRow(proceduralAxisShell, gx1, 48.8, gx2, 48.8, 0.2, 3.8)
+    addBalustradeRow(proceduralAxisShell, gx1, 39.2, gx2, 39.2, 0.2, 3.8)
     addCollider(gx1, gx2, 39.0, 49.0, 5, '内金水河')
   }
 
@@ -910,25 +918,25 @@ export function createForbiddenCityScene(
       const t = (s + 0.5) / segs
       const bz = 49.4 - t * span
       const archH = Math.sin(t * Math.PI) * 1.35
-      addBox(proceduralRoot, bw, 0.45 + archH * 0.25, span / segs + 0.14, bx, archH + 0.12, bz, matMarbleBright, true, true)
+      addBox(proceduralAxisShell, bw, 0.45 + archH * 0.25, span / segs + 0.14, bx, archH + 0.12, bz, matMarbleBright, true, true)
     }
     for (const side of [-1, 1]) {
       for (let s = 0; s <= 6; s++) {
         const t = s / 6
         const bz = 49.2 - t * 10.4
         const archH = Math.sin(t * Math.PI) * 1.35
-        addBox(proceduralRoot, 0.34, 1.15, 0.34, bx + side * (bw / 2 - 0.15), archH + 0.65, bz, matMarbleBright)
+        addBox(proceduralAxisShell, 0.34, 1.15, 0.34, bx + side * (bw / 2 - 0.15), archH + 0.65, bz, matMarbleBright)
       }
     }
   })
 
   // ===== 7. 太和门 (Gate of Supreme Harmony, z = +22) =====
-  addContactShadow(proceduralRoot, 54, 22, 0, 0, 22, 0.45)
-  addBox(proceduralRoot, 48, 1.8, 16, 0, 0.9, 22, matMarble)
-  addBalustradeRow(proceduralRoot, -24, 30, -6.5, 30, 1.8, 3.6)
-  addBalustradeRow(proceduralRoot, 6.5, 30, 24, 30, 1.8, 3.6)
-  addBalustradeRow(proceduralRoot, -24, 14, -6.5, 14, 1.8, 3.6)
-  addBalustradeRow(proceduralRoot, 6.5, 14, 24, 14, 1.8, 3.6)
+  addContactShadow(proceduralAxisShell, 54, 22, 0, 0, 22, 0.45)
+  addBox(proceduralAxisShell, 48, 1.8, 16, 0, 0.9, 22, matMarble)
+  addBalustradeRow(proceduralAxisShell, -24, 30, -6.5, 30, 1.8, 3.6)
+  addBalustradeRow(proceduralAxisShell, 6.5, 30, 24, 30, 1.8, 3.6)
+  addBalustradeRow(proceduralAxisShell, -24, 14, -6.5, 14, 1.8, 3.6)
+  addBalustradeRow(proceduralAxisShell, 6.5, 14, 24, 14, 1.8, 3.6)
   addStaircase(0, 33.8, 30.0, 0, 1.8, 12.2, true)
   addStaircase(0, 10.2, 14.0, 0, 1.8, 12.2, true)
 
@@ -957,8 +965,8 @@ export function createForbiddenCityScene(
   // Pair of Bronze Guardian Lions (太和门铜狮) — Registered as Replaceable GLB Slots!
   for (const side of [-1, 1]) {
     const lx = side * 11.5
-    addContactShadow(proceduralRoot, 3.6, 4.2, lx, 0, 32.5, 0.5)
-    addBox(proceduralRoot, 2.2, 1.6, 2.8, lx, 0.8, 32.5, matMarbleBright)
+    addContactShadow(proceduralAxisShell, 3.6, 4.2, lx, 0, 32.5, 0.5)
+    addBox(proceduralAxisShell, 2.2, 1.6, 2.8, lx, 0.8, 32.5, matMarbleBright)
 
     const lionFallback = new THREE.Group()
     lionFallback.position.set(lx, 1.6, 32.5)
@@ -1055,31 +1063,31 @@ export function createForbiddenCityScene(
 
   // ===== 9. 工字形三层汉白玉须弥座台基 (y = 0 -> 5.4m) =====
   const addThreeTierBlock = (x: number, z: number, topW: number, topD: number) => {
-    addContactShadow(proceduralRoot, topW + 13, topD + 13, x, 0, z, 0.46)
-    addBox(proceduralRoot, topW + 8, 1.8, topD + 8, x, 0.9, z, matMarble)
-    addBox(proceduralRoot, topW + 4, 1.8, topD + 4, x, 2.7, z, matMarble)
-    addBox(proceduralRoot, topW, 1.8, topD, x, 4.5, z, matMarbleBright)
+    addContactShadow(proceduralAxisShell, topW + 13, topD + 13, x, 0, z, 0.46)
+    addBox(proceduralAxisShell, topW + 8, 1.8, topD + 8, x, 0.9, z, matMarble)
+    addBox(proceduralAxisShell, topW + 4, 1.8, topD + 4, x, 2.7, z, matMarble)
+    addBox(proceduralAxisShell, topW, 1.8, topD, x, 4.5, z, matMarbleBright)
   }
 
   addThreeTierBlock(0, -45, 54, 28)
   addThreeTierBlock(0, -72, 32, 28)
   addThreeTierBlock(0, -97, 46, 24)
 
-  addBalustradeRow(proceduralRoot, -27, -31.1, -11.2, -31.1, 5.4, 3.4)
-  addBalustradeRow(proceduralRoot, 11.2, -31.1, 27, -31.1, 5.4, 3.4)
-  addBalustradeRow(proceduralRoot, -26.8, -31.1, -26.8, -58.8, 5.4, 3.6)
-  addBalustradeRow(proceduralRoot, 26.8, -31.1, 26.8, -58.8, 5.4, 3.6)
-  addBalustradeRow(proceduralRoot, -15.8, -58.8, -15.8, -85.0, 5.4, 3.6)
-  addBalustradeRow(proceduralRoot, 15.8, -58.8, 15.8, -85.0, 5.4, 3.6)
-  addBalustradeRow(proceduralRoot, -22.8, -85.0, -22.8, -108.8, 5.4, 3.6)
-  addBalustradeRow(proceduralRoot, 22.8, -85.0, 22.8, -108.8, 5.4, 3.6)
-  addBalustradeRow(proceduralRoot, -22.8, -108.8, -8.2, -108.8, 5.4, 3.4)
-  addBalustradeRow(proceduralRoot, 8.2, -108.8, 22.8, -108.8, 5.4, 3.4)
+  addBalustradeRow(proceduralAxisShell, -27, -31.1, -11.2, -31.1, 5.4, 3.4)
+  addBalustradeRow(proceduralAxisShell, 11.2, -31.1, 27, -31.1, 5.4, 3.4)
+  addBalustradeRow(proceduralAxisShell, -26.8, -31.1, -26.8, -58.8, 5.4, 3.6)
+  addBalustradeRow(proceduralAxisShell, 26.8, -31.1, 26.8, -58.8, 5.4, 3.6)
+  addBalustradeRow(proceduralAxisShell, -15.8, -58.8, -15.8, -85.0, 5.4, 3.6)
+  addBalustradeRow(proceduralAxisShell, 15.8, -58.8, 15.8, -85.0, 5.4, 3.6)
+  addBalustradeRow(proceduralAxisShell, -22.8, -85.0, -22.8, -108.8, 5.4, 3.6)
+  addBalustradeRow(proceduralAxisShell, 22.8, -85.0, 22.8, -108.8, 5.4, 3.6)
+  addBalustradeRow(proceduralAxisShell, -22.8, -108.8, -8.2, -108.8, 5.4, 3.4)
+  addBalustradeRow(proceduralAxisShell, 8.2, -108.8, 22.8, -108.8, 5.4, 3.4)
 
-  addBalustradeRow(proceduralRoot, -31, -27.2, -11.5, -27.2, 1.8, 3.8)
-  addBalustradeRow(proceduralRoot, 11.5, -27.2, 31, -27.2, 1.8, 3.8)
-  addBalustradeRow(proceduralRoot, -29, -29.2, -11.5, -29.2, 3.6, 3.8)
-  addBalustradeRow(proceduralRoot, 11.5, -29.2, 29, -29.2, 3.6, 3.8)
+  addBalustradeRow(proceduralAxisShell, -31, -27.2, -11.5, -27.2, 1.8, 3.8)
+  addBalustradeRow(proceduralAxisShell, 11.5, -27.2, 31, -27.2, 1.8, 3.8)
+  addBalustradeRow(proceduralAxisShell, -29, -29.2, -11.5, -29.2, 3.6, 3.8)
+  addBalustradeRow(proceduralAxisShell, 11.5, -29.2, 29, -29.2, 3.6, 3.8)
 
   addStaircase(0, -21.0, -31.0, 0, 5.4, 21.6, true)
   addStaircase(0, -117.5, -109.0, 0, 5.4, 15.6, true)
@@ -1107,7 +1115,7 @@ export function createForbiddenCityScene(
       category: 'landmark',
       defaultPath: '/models/palace/taihe-hall.glb',
       anchor: { x: 0, y: 5.4, z: -46 },
-      targetHeight: 21.5,
+      targetHeight: 22.8,
       maxFootprint: 52,
       rotationY: 0,
       recommendedSource: 'Sketchfab 故宫太和殿高精度建筑模型 或 Tripo / 混元3D',
@@ -1164,8 +1172,8 @@ export function createForbiddenCityScene(
       category: 'landmark',
       defaultPath: '/models/palace/zhonghe-hall.glb',
       anchor: { x: 0, y: 5.4, z: -74 },
-      targetHeight: 16.5,
-      maxFootprint: 22,
+      targetHeight: 17.2,
+      maxFootprint: 22.5,
       rotationY: 0,
       recommendedSource: 'Sketchfab 古建攒尖顶亭殿 或 Tripo / 混元3D',
       promptHint: 'Hall of Central Harmony Zhonghedian Forbidden City, square Chinese imperial pavilion with yellow glazed pyramidal roof and gilded lotus finial, photorealistic PBR architecture'
@@ -1197,8 +1205,8 @@ export function createForbiddenCityScene(
       category: 'landmark',
       defaultPath: '/models/palace/baohe-hall.glb',
       anchor: { x: 0, y: 5.4, z: -98 },
-      targetHeight: 17.8,
-      maxFootprint: 40,
+      targetHeight: 18.8,
+      maxFootprint: 42,
       rotationY: 0,
       recommendedSource: 'Sketchfab 故宫古建筑群 或 Tripo / 混元3D',
       promptHint: 'Hall of Preserving Harmony Baohedian Forbidden City, double-eave yellow glazed Chinese palace hall, vermilion lacquer columns and ornate gold eaves'
@@ -1449,7 +1457,9 @@ export function createForbiddenCityScene(
   ]
 
   // ===== 14. Physical Sky + IBL + Lighting Preset Switcher =====
+  let lastLightingPreset: LightingPreset = 'noon'
   const applyLighting = (preset: LightingPreset) => {
+    lastLightingPreset = preset
     const sample = envRig.applyPreset(preset)
     sunLight.position.copy(sample.sunDirection).multiplyScalar(155)
     sunLight.color.setHex(sample.sunColorHex)
@@ -1492,9 +1502,152 @@ export function createForbiddenCityScene(
       matDoors.emissive.setHex(0x000000)
       matDoors.emissiveIntensity = 0
     }
+
+    syncBakedVisibilityAndLighting()
   }
 
-  // ===== 15. Optional Whole-Scene External GLB Override + Manifest Auto-Load =====
+  // ===== 15. Blender Cycles Dual-UV Baked GI Imperial Axis (TEXCOORD_0 PBR + TEXCOORD_1 LightMap) =====
+  let bakedHall: BakedHallResult | null = null
+  let isDisposed = false
+  const bakedState: BakedLightmapState = {
+    supported: true,
+    ready: false,
+    enabled: true,
+    intensity: 1.35,
+    label: 'Blender Cycles 2K 紫禁城中轴烘焙'
+  }
+  const bakedListeners = new Set<(state: BakedLightmapState) => void>()
+  const emitBakedState = () => {
+    const snap = { ...bakedState }
+    for (const fn of bakedListeners) fn(snap)
+  }
+
+  const getEffectiveLightMapIntensity = () => {
+    if (lastLightingPreset === 'sunset') return bakedState.intensity * 0.62
+    if (lastLightingPreset === 'morning') return bakedState.intensity * 0.88
+    return bakedState.intensity
+  }
+
+  const syncBakedVisibilityAndLighting = () => {
+    const active = Boolean(bakedHall && bakedState.enabled)
+    if (bakedHall) {
+      bakedHall.group.visible = active
+      bakedHall.setLightMapIntensity(getEffectiveLightMapIntensity())
+    }
+    proceduralAxisShell.visible = !active
+    // When Cycles GI Imperial Axis is active, gently soften flat ambient fill so baked shadows
+    // and warm crimson-gold terrace bounce read cleanly without blowing out Hanbaiyu marble!
+    if (active) {
+      if (lastLightingPreset === 'sunset') {
+        hemiLight.intensity = 0.26
+        sunLight.intensity = 1.75
+      } else if (lastLightingPreset === 'morning') {
+        hemiLight.intensity = 0.3
+        sunLight.intensity = 1.55
+      } else {
+        hemiLight.intensity = 0.3
+        sunLight.intensity = 1.62
+      }
+    }
+  }
+
+  const bakedLightmapController: BakedLightmapController = {
+    getState: () => ({ ...bakedState }),
+    onChange: (listener) => {
+      bakedListeners.add(listener)
+      listener({ ...bakedState })
+      return () => {
+        bakedListeners.delete(listener)
+      }
+    },
+    setEnabled: (enabled) => {
+      bakedState.enabled = enabled
+      applyLighting(lastLightingPreset)
+      syncBakedVisibilityAndLighting()
+      emitBakedState()
+    },
+    setIntensity: (intensity) => {
+      bakedState.intensity = intensity
+      bakedHall?.setLightMapIntensity(getEffectiveLightMapIntensity())
+      emitBakedState()
+    }
+  }
+
+  // Dedicated world-scale PBR textures matching Blender UVMap (1 UV = 4m, brick tiled 2x for fine courtyard masonry)
+  const bakedBrickPbr = track(createCourtyardBrickPbr(2, 2))
+  const bakedMarblePbr = track(createMarblePbr(1, 1))
+  const bakedWallPbr = track(createPalaceWallPbr(1, 1))
+
+  void loadBakedLightmapHall({
+    glbUrl: '/models/baked/palace-axis.glb',
+    lightMapUrl: '/models/baked/palace-axis-lightmap.webp',
+    initialIntensity: getEffectiveLightMapIntensity(),
+    materialMap: {
+      Mat_PalaceCourtyard: {
+        color: 0xe6dfd4,
+        map: bakedBrickPbr.map,
+        normalMap: bakedBrickPbr.normalMap,
+        normalScale: 0.9,
+        roughnessMap: bakedBrickPbr.roughnessMap,
+        metalness: 0.02,
+        envMapIntensity: 0.28
+      },
+      Mat_ImperialPath: {
+        color: 0xcbc0ae,
+        map: bakedMarblePbr.map,
+        normalMap: bakedMarblePbr.normalMap,
+        normalScale: 0.65,
+        roughnessMap: bakedMarblePbr.roughnessMap,
+        metalness: 0.03,
+        envMapIntensity: 0.34
+      },
+      Mat_HanbaiyuMarble: {
+        color: 0xdcd4c6,
+        map: bakedMarblePbr.map,
+        normalMap: bakedMarblePbr.normalMap,
+        normalScale: 0.85,
+        roughnessMap: bakedMarblePbr.roughnessMap,
+        metalness: 0.03,
+        envMapIntensity: 0.38
+      },
+      Mat_HanbaiyuCarved: {
+        color: 0xd8cfc0,
+        normalMap: bakedMarblePbr.normalMap,
+        normalScale: 0.55,
+        roughness: 0.52,
+        metalness: 0.04,
+        envMapIntensity: 0.42
+      },
+      Mat_CrimsonBastion: {
+        color: 0xe8dad4,
+        map: bakedWallPbr.map,
+        normalMap: bakedWallPbr.normalMap,
+        normalScale: 0.85,
+        roughnessMap: bakedWallPbr.roughnessMap,
+        metalness: 0.02,
+        envMapIntensity: 0.28
+      }
+    }
+  })
+    .then((res) => {
+      if (isDisposed) {
+        res.dispose()
+        return
+      }
+      bakedHall = res
+      proceduralRoot.add(res.group)
+      bakedState.ready = true
+      syncBakedVisibilityAndLighting()
+      emitBakedState()
+    })
+    .catch((err) => {
+      console.warn('[ForbiddenCityScene] Baked Cycles imperial axis unavailable, using procedural fallback:', err)
+      bakedState.ready = false
+      bakedState.enabled = false
+      emitBakedState()
+    })
+
+  // ===== 16. Optional Whole-Scene External GLB Override + Manifest Auto-Load =====
   const loadCustomGlb = async (url: string): Promise<boolean> => {
     if (!url || !url.trim()) return false
     const loader = new GLTFLoader()
@@ -1543,6 +1696,10 @@ export function createForbiddenCityScene(
   }
 
   const dispose = () => {
+    isDisposed = true
+    bakedListeners.clear()
+    bakedHall?.dispose()
+    bakedHall = null
     slotManager.dispose()
     envRig.dispose()
     for (const d of disposables) {
@@ -1559,6 +1716,7 @@ export function createForbiddenCityScene(
     hotspots,
     zones,
     slotController: slotManager,
+    bakedLightmap: bakedLightmapController,
     getGroundHeight,
     getZoneName,
     applyLighting,

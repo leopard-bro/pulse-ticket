@@ -7,10 +7,22 @@ import { useToastStore } from '@/stores/toast'
 import type { VirtualTourAccessVO, VirtualTourHotspotVO } from '@/types/api'
 import { getSceneFactory } from '@/three/sceneRegistry'
 import { CameraRig } from '@/three/CameraRig'
-import type { CameraMode, CameraPreset, LightingPreset, VirtualSceneHandle } from '@/three/types'
+import { RenderPipeline } from '@/three/postProcessing'
+import type {
+  BakedLightmapState,
+  CameraMode,
+  CameraPreset,
+  LightingPreset,
+  ModelSlotSnapshot,
+  ModelSlotTransform,
+  RenderQuality,
+  VirtualSceneHandle
+} from '@/three/types'
 import VirtualTourMiniMap from '@/components/VirtualTourMiniMap.vue'
+import VirtualTourModelWorkshop from '@/components/VirtualTourModelWorkshop.vue'
 import {
   ArrowLeft,
+  Box,
   Compass,
   Crosshair,
   Eye,
@@ -57,13 +69,22 @@ const currentZone = ref('太和广场')
 // Interactive UI panels
 const selectedHotspot = ref<VirtualTourHotspotVO | null>(null)
 const showHotspotList = ref(false)
+const showModelWorkshop = ref(false)
 const showHelp = ref(true)
+const renderQuality = ref<RenderQuality>('cinema')
+const modelSlots = ref<ModelSlotSnapshot[]>([])
+const bakedLightmapState = ref<BakedLightmapState | null>(null)
+const activeGlbCount = computed(() => modelSlots.value.filter((s) => s.status === 'glb').length)
 
 let renderer: THREE.WebGLRenderer | null = null
+let renderPipeline: RenderPipeline | null = null
 let camera: THREE.PerspectiveCamera | null = null
 let sceneHandle: VirtualSceneHandle | null = null
 let cameraRig: CameraRig | null = null
 let animFrameId: number | null = null
+let unsubscribeSlots: (() => void) | null = null
+let unsubscribeBaked: (() => void) | null = null
+let activeHdriBlobUrl: string | null = null
 const raycaster = new THREE.Raycaster()
 const pointerNdc = new THREE.Vector2()
 
@@ -90,15 +111,29 @@ function initThreeScene(info: VirtualTourAccessVO) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.05
   host.innerHTML = ''
   host.appendChild(renderer.domElement)
 
-  camera = new THREE.PerspectiveCamera(58, width / height, 0.25, 650)
-  sceneHandle = factory(info.hotspots || [])
+  camera = new THREE.PerspectiveCamera(58, width / height, 0.25, 1600)
+  sceneHandle = factory(info.hotspots || [], { renderer })
   sceneHandle.applyLighting(lightingPreset.value)
   presets.value = sceneHandle.presets
   activePresetId.value = sceneHandle.presets[0]?.id ?? ''
+
+  renderPipeline = new RenderPipeline(renderer, sceneHandle.scene, camera, width, height)
+  renderPipeline.setQuality(renderQuality.value)
+  renderPipeline.tuneForLighting(lightingPreset.value, info.sceneCode.toUpperCase() === 'SANXINGDUI_MUSEUM')
+
+  unsubscribeSlots =
+    sceneHandle.slotController?.onChange((snapshots) => {
+      modelSlots.value = snapshots
+    }) ?? null
+
+  unsubscribeBaked =
+    sceneHandle.bakedLightmap?.onChange((st) => {
+      bakedLightmapState.value = st
+    }) ?? null
 
   if (info.customModelUrl) {
     void sceneHandle.loadCustomGlb(info.customModelUrl)
@@ -125,7 +160,9 @@ function initThreeScene(info: VirtualTourAccessVO) {
     sceneHandle?.update(delta, elapsed)
     cameraRig?.update(delta)
 
-    if (renderer && sceneHandle && camera) {
+    if (renderPipeline) {
+      renderPipeline.render()
+    } else if (renderer && sceneHandle && camera) {
       renderer.render(sceneHandle.scene, camera)
     }
 
@@ -151,7 +188,11 @@ function handleResize() {
   const h = canvasHost.value.clientHeight || window.innerHeight
   camera.aspect = w / h
   camera.updateProjectionMatrix()
-  renderer.setSize(w, h)
+  if (renderPipeline) {
+    renderPipeline.resize(w, h)
+  } else {
+    renderer.setSize(w, h)
+  }
 }
 
 function handleShortcutKey(e: KeyboardEvent) {
@@ -207,6 +248,65 @@ function selectPreset(preset: CameraPreset) {
 function selectLighting(preset: LightingPreset) {
   lightingPreset.value = preset
   sceneHandle?.applyLighting(preset)
+  renderPipeline?.tuneForLighting(preset, accessInfo.value?.sceneCode.toUpperCase() === 'SANXINGDUI_MUSEUM')
+}
+
+function toggleRenderQuality() {
+  const next: RenderQuality = renderQuality.value === 'cinema' ? 'performance' : 'cinema'
+  renderQuality.value = next
+  renderPipeline?.setQuality(next)
+  toast.info(next === 'cinema' ? '已切换电影级后期画质（HDR 泛光 + MSAA 抗锯齿）' : '已切换流畅性能模式（直出 WebGL 渲染）')
+}
+
+function toggleHotspotList() {
+  showHotspotList.value = !showHotspotList.value
+  if (showHotspotList.value) showModelWorkshop.value = false
+}
+
+function toggleModelWorkshop() {
+  showModelWorkshop.value = !showModelWorkshop.value
+  if (showModelWorkshop.value) showHotspotList.value = false
+}
+
+async function handleSlotFileLoad(payload: { slotId: string; file: File }) {
+  const ok = await sceneHandle?.slotController?.loadLocalFileIntoSlot(payload.slotId, payload.file)
+  if (ok) {
+    toast.success(`高精模型 ${payload.file.name} 已自动居中落地并接入 PBR/IBL 光照`)
+  } else {
+    toast.error('模型解析失败，请确认为标准 .glb / .gltf 文件')
+  }
+}
+
+async function handleHdriFileLoad(file: File) {
+  if (!sceneHandle?.loadCustomHdri) return
+  const blobUrl = URL.createObjectURL(file)
+  const ok = await sceneHandle.loadCustomHdri(blobUrl)
+  if (ok) {
+    if (activeHdriBlobUrl) URL.revokeObjectURL(activeHdriBlobUrl)
+    activeHdriBlobUrl = blobUrl
+    toast.success(`已应用 HDRI 环境反射：${file.name}`)
+  } else {
+    URL.revokeObjectURL(blobUrl)
+    toast.error('HDRI 文件解析失败，请确认使用标准 .hdr 文件')
+  }
+}
+
+function handleSlotTransformUpdate(payload: { slotId: string; patch: Partial<ModelSlotTransform> }) {
+  sceneHandle?.slotController?.updateSlotTransform(payload.slotId, payload.patch)
+}
+
+function handleSlotReset(slotId: string) {
+  sceneHandle?.slotController?.resetSlotToProcedural(slotId)
+  toast.info('已恢复为内置 PBR 精修模型')
+}
+
+function handleToggleBaked(enabled: boolean) {
+  sceneHandle?.bakedLightmap?.setEnabled(enabled)
+  toast.info(enabled ? '已启用 Blender Cycles 2K 离线烘焙光照（UV2 GI Lightmap）' : '已切换为实时程序化展厅（便于对比烘焙效果）')
+}
+
+function handleUpdateBakedIntensity(intensity: number) {
+  sceneHandle?.bakedLightmap?.setIntensity(intensity)
 }
 
 function focusAndTeleport(hotspot: VirtualTourHotspotVO) {
@@ -233,8 +333,20 @@ function cleanupThree() {
     window.cancelAnimationFrame(animFrameId)
     animFrameId = null
   }
+  unsubscribeSlots?.()
+  unsubscribeSlots = null
+  unsubscribeBaked?.()
+  unsubscribeBaked = null
+  modelSlots.value = []
+  bakedLightmapState.value = null
+  if (activeHdriBlobUrl) {
+    URL.revokeObjectURL(activeHdriBlobUrl)
+    activeHdriBlobUrl = null
+  }
   cameraRig?.dispose()
   cameraRig = null
+  renderPipeline?.dispose()
+  renderPipeline = null
   sceneHandle?.dispose()
   sceneHandle = null
   if (renderer) {
@@ -273,6 +385,7 @@ watch(spotId, () => {
   cleanupThree()
   selectedHotspot.value = null
   showHotspotList.value = false
+  showModelWorkshop.value = false
   cameraMode.value = 'first-person'
   bootstrapTour()
 })
@@ -409,6 +522,22 @@ watch(spotId, () => {
               <MapPin class="w-3 h-3 text-cinnabar-500 shrink-0" />
               {{ currentZone }}
             </span>
+
+            <button
+              v-if="bakedLightmapState?.ready"
+              type="button"
+              @click="handleToggleBaked(!bakedLightmapState.enabled)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border backdrop-blur-md shadow whitespace-nowrap transition"
+              :class="
+                bakedLightmapState.enabled
+                  ? 'bg-amber-950/85 border-amber-300/45 text-amber-200 hover:bg-amber-900/85'
+                  : 'bg-ink-900/75 border-white/20 text-slate-300 hover:text-white'
+              "
+              title="一键对比 Blender Cycles 离线光照烘焙 vs 实时渲染"
+            >
+              <Sparkles class="w-3 h-3 text-amber-300 shrink-0" />
+              {{ bakedLightmapState.enabled ? 'Cycles GI 烘焙中' : '实时模式（点此切烘焙）' }}
+            </button>
           </div>
         </div>
 
@@ -514,11 +643,48 @@ watch(spotId, () => {
 
           <button
             type="button"
-            @click="showHotspotList = !showHotspotList"
+            @click="toggleRenderQuality"
+            class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl backdrop-blur-md border text-xs font-medium shadow-lg transition"
+            :class="
+              renderQuality === 'cinema'
+                ? 'bg-amber-500/20 border-amber-300/45 text-amber-100 hover:bg-amber-500/30'
+                : 'bg-ink-900/80 border-white/15 text-slate-300 hover:text-white'
+            "
+            title="切换电影级 HDR 后期泛光 / 流畅渲染模式"
+          >
+            <Sparkles class="w-3.5 h-3.5 text-amber-300" />
+            <span class="hidden 2xl:inline">{{ renderQuality === 'cinema' ? '电影画质' : '流畅模式' }}</span>
+          </button>
+
+          <button
+            v-if="modelSlots.length > 0"
+            type="button"
+            @click="toggleModelWorkshop"
+            class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl backdrop-blur-md border text-xs font-medium shadow-lg transition"
+            :class="
+              showModelWorkshop || activeGlbCount > 0
+                ? 'bg-emerald-950/85 border-emerald-400/45 text-emerald-100 hover:bg-emerald-900/85'
+                : 'bg-ink-900/80 border-white/15 text-slate-200 hover:bg-ink-900'
+            "
+            title="导入/替换高精 .glb 文物与古建模型（免 Blender）"
+          >
+            <Box class="w-3.5 h-3.5 text-emerald-300" />
+            <span class="hidden lg:inline">模型工坊</span>
+            <span
+              v-if="activeGlbCount > 0"
+              class="px-1.5 py-0.2 rounded-full bg-emerald-400/25 text-[10px] font-bold text-emerald-200"
+            >
+              {{ activeGlbCount }}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            @click="toggleHotspotList"
             class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-amber-200/30 text-xs font-medium text-amber-100 shadow-lg transition"
           >
             <Compass class="w-3.5 h-3.5 text-amber-300" />
-            <span>大殿导览 ({{ accessInfo.hotspots.length }})</span>
+            <span>导览 ({{ accessInfo.hotspots.length }})</span>
           </button>
 
           <button
@@ -531,6 +697,21 @@ watch(spotId, () => {
           </button>
         </div>
       </div>
+
+      <!-- High-Detail GLB Model Workshop Drawer -->
+      <VirtualTourModelWorkshop
+        v-if="showModelWorkshop && modelSlots.length > 0"
+        :spot-name="accessInfo.spotName"
+        :slots="modelSlots"
+        :baked-lightmap="bakedLightmapState"
+        @close="showModelWorkshop = false"
+        @load-file="handleSlotFileLoad"
+        @load-hdri="handleHdriFileLoad"
+        @update-transform="handleSlotTransformUpdate"
+        @reset-slot="handleSlotReset"
+        @toggle-baked="handleToggleBaked"
+        @update-baked-intensity="handleUpdateBakedIntensity"
+      />
 
       <!-- Landmarks Quick-Jump Popover -->
       <div
@@ -625,8 +806,8 @@ watch(spotId, () => {
         </template>
       </div>
 
-      <!-- Bottom-Right: Live 2D Axis Mini-Map -->
-      <div class="fixed bottom-4 right-4 z-20 hidden sm:block">
+      <!-- Bottom-Right: Live 2D Axis Mini-Map (auto-hides while Model Workshop drawer is open to prevent overlap) -->
+      <div v-if="!showModelWorkshop" class="fixed bottom-4 right-4 z-20 hidden sm:block">
         <VirtualTourMiniMap
           :scene-code="accessInfo.sceneCode"
           :player-x="playerX"

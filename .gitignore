@@ -37,3 +37,8 @@ Thumbs.db
 *.jtl
 tokens.csv
 logs/
+
+# Blender intermediate project/backup files & local preview renders (reproducible via tools/blender/*.py)
+*.blend
+*.blend1
+pulse-ticket/tools/blender/*_preview.png

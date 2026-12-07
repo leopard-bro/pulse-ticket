@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "note": "将下载或 AI 生成的 .glb 模型放入对应目录并设置 enabled: true（或执行 npm run models:sync 自动扫描启用），系统将自动完成 Draco 解码与包围盒居中落地。",
+  "scenes": {
+    "SANXINGDUI_MUSEUM": {
+      "sacred-tree": {
+        "url": "/models/sanxingdui/sacred-tree.glb",
+        "enabled": true,
+        "label": "一号青铜神树",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "standing-figure": {
+        "url": "/models/sanxingdui/standing-figure.glb",
+        "enabled": true,
+        "label": "青铜大立人像",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "protruding-mask": {
+        "url": "/models/sanxingdui/protruding-mask.glb",
+        "enabled": true,
+        "label": "青铜纵目面具",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "gold-mask": {
+        "url": "/models/sanxingdui/gold-mask.glb",
+        "enabled": true,
+        "label": "黄金面具",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "gold-scepter": {
+        "url": "/models/sanxingdui/gold-scepter.glb",
+        "enabled": true,
+        "label": "古蜀金杖",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "sun-wheel": {
+        "url": "/models/sanxingdui/sun-wheel.glb",
+        "enabled": true,
+        "label": "青铜太阳轮",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      }
+    },
+    "PALACE_MUSEUM": {
+      "taihe-hall": {
+        "url": "/models/palace/taihe-hall.glb",
+        "enabled": false,
+        "label": "太和殿主殿",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "zhonghe-hall": {
+        "url": "/models/palace/zhonghe-hall.glb",
+        "enabled": false,
+        "label": "中和殿",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "baohe-hall": {
+        "url": "/models/palace/baohe-hall.glb",
+        "enabled": false,
+        "label": "保和殿",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "bronze-lion-west": {
+        "url": "/models/palace/bronze-lion-west.glb",
+        "enabled": false,
+        "label": "太和门西铜狮",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "bronze-lion-east": {
+        "url": "/models/palace/bronze-lion-east.glb",
+        "enabled": false,
+        "label": "太和门东铜狮",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      }
+    }
+  }
+}

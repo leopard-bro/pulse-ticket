@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { authApi } from '@/api/endpoints'
-import type { AuthTokenVO, UserProfile } from '@/types/api'
+import { authApi } from '@/api/auth'
+import type { AuthTokenVO, UserProfile } from '@/types/auth'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string>(localStorage.getItem('pt_token') || '')
@@ -9,9 +9,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => Boolean(token.value && user.value))
   const isAdmin = computed(() => user.value?.role === 'ADMIN')
-  const isGateOrAdmin = computed(
-    () => user.value?.role === 'ADMIN' || user.value?.role === 'GATE_STAFF'
-  )
 
   function setSession(payload: AuthTokenVO) {
     token.value = payload.token
@@ -43,7 +40,6 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     isAuthenticated,
     isAdmin,
-    isGateOrAdmin,
     setSession,
     refreshProfile,
     logout

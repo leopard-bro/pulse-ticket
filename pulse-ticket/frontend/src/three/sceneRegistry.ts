@@ -1,17 +1,23 @@
 import type { SceneBuilderFactory } from './types'
-import { createForbiddenCityScene } from './palace/ForbiddenCityScene'
-import { createSanxingduiScene } from './sanxingdui/SanxingduiScene'
+
+type SceneModuleLoader = () => Promise<SceneBuilderFactory>
 
 /**
- * Multi-spot 3D scene registry keyed by ScenicSpot.code.
- * Adding future 3D virtual spots (e.g., NATIONAL_MUSEUM, NANJING_MUSEUM)
- * only requires implementing a SceneBuilderFactory and registering it here.
+ * Lazy-loaded multi-spot 3D scene registry keyed by ScenicSpot.code.
+ * Each scene bundle (Forbidden City / Sanxingdui) and its dedicated procedural
+ * texture generators are split into independent chunks downloaded only on demand.
  */
-export const VIRTUAL_SCENE_REGISTRY: Record<string, SceneBuilderFactory> = {
-  PALACE_MUSEUM: createForbiddenCityScene,
-  SANXINGDUI_MUSEUM: createSanxingduiScene
+const VIRTUAL_SCENE_LOADERS: Record<string, SceneModuleLoader> = {
+  PALACE_MUSEUM: async () => (await import('./palace/ForbiddenCityScene')).createForbiddenCityScene,
+  SANXINGDUI_MUSEUM: async () => (await import('./sanxingdui/SanxingduiScene')).createSanxingduiScene
 }
 
-export function getSceneFactory(sceneCode: string): SceneBuilderFactory | null {
-  return VIRTUAL_SCENE_REGISTRY[sceneCode.toUpperCase()] ?? null
+export function hasRegisteredScene(sceneCode: string): boolean {
+  return Boolean(VIRTUAL_SCENE_LOADERS[sceneCode.toUpperCase()])
+}
+
+export async function loadSceneFactory(sceneCode: string): Promise<SceneBuilderFactory | null> {
+  const loader = VIRTUAL_SCENE_LOADERS[sceneCode.toUpperCase()]
+  if (!loader) return null
+  return loader()
 }

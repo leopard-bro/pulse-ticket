@@ -73,7 +73,7 @@ const router = createRouter({
           path: 'spots',
           name: 'admin-spots',
           meta: { roles: ['ADMIN'] },
-          component: () => import('@/views/admin/SpotScheduleView.vue')
+          component: () => import('@/views/admin/SpotPassPoolView.vue')
         },
         // Compatibility redirects for removed legacy admin routes
         {

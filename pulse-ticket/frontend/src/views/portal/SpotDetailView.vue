@@ -1,33 +1,48 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { orderApi, spotApi, spotInteractionApi } from '@/api/endpoints'
+import { getErrorMessage, spotApi } from '@/api'
+import { useSeckillQueue } from '@/composables/useSeckillQueue'
+import { useSpotLike } from '@/composables/useSpotLike'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import type { SpotDetailVO } from '@/types/api'
-import SpotCommentSection from '@/components/SpotCommentSection.vue'
+import { formatCountdown, parseServerDateTime } from '@/utils/datetime'
+import { formatPrice, isFreeAmount } from '@/utils/formatters'
+import type { SpotDetailVO } from '@/types/spot'
+import SpotCommentSection from '@/components/spot/SpotCommentSection.vue'
+import SeckillQueueModal from '@/components/spot/SeckillQueueModal.vue'
 import {
-  MapPin,
-  ShieldCheck,
-  Zap,
-  Loader2,
-  CheckCircle2,
   ArrowLeft,
-  Heart,
-  MessageSquare,
-  Star,
+  CheckCircle2,
+  Clock,
   Compass,
+  Heart,
+  MapPin,
+  MessageSquare,
+  ShieldCheck,
+  Star,
   Ticket,
   UserCheck,
-  Clock
+  Zap
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
+const { toggleSpotLike } = useSpotLike()
+const {
+  booking,
+  queueModalOpen,
+  queueOrderNo,
+  queueStatus,
+  queueMessage,
+  submitSeckill,
+  closeAndGoOrders,
+  resetQueue
+} = useSeckillQueue()
 
-const spotId = Number(route.params.id)
+const spotId = computed(() => Number(route.params.id))
 const spot = ref<SpotDetailVO | null>(null)
 const coverBroken = ref(false)
 const loading = ref(true)
@@ -36,21 +51,11 @@ const loading = ref(true)
 const nowMs = ref(Date.now())
 let countdownClock: number | null = null
 
-// Seckill Queuing Modal
-const booking = ref(false)
-const queueModalOpen = ref(false)
-const queueOrderNo = ref('')
-const queueStatus = ref('QUEUING')
-const queueMessage = ref('正在为您锁定限量数字门票...')
-let pollTimer: number | null = null
-
-const isFreePass = computed(() => Number(spot.value?.basePrice ?? 0) === 0)
+const isFreePass = computed(() => isFreeAmount(spot.value?.basePrice))
 
 const secondsUntilSale = computed(() => {
-  const raw = spot.value?.saleStartTime
-  if (!raw) return 0
-  const startMs = new Date(raw.replace(' ', 'T')).getTime()
-  if (Number.isNaN(startMs)) return 0
+  const startMs = parseServerDateTime(spot.value?.saleStartTime)
+  if (startMs === null) return 0
   return Math.max(0, Math.ceil((startMs - nowMs.value) / 1000))
 })
 
@@ -79,117 +84,26 @@ const passStatusBadge = computed(() => {
   return { label: '热售中 · 不限时段', cls: 'bg-emerald-100 text-emerald-800' }
 })
 
-function formatCountdown(totalSec: number): string {
-  const h = Math.floor(totalSec / 3600)
-  const m = Math.floor((totalSec % 3600) / 60)
-  const s = totalSec % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
 async function loadData() {
   loading.value = true
+  coverBroken.value = false
   try {
-    spot.value = await spotApi.detail(spotId)
+    spot.value = await spotApi.detail(spotId.value)
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '加载景区详情失败')
+    toast.error(getErrorMessage(e, '加载景区详情失败'))
   } finally {
     loading.value = false
   }
 }
 
-async function handleBuyPass() {
-  if (!auth.isAuthenticated) {
-    toast.info('请先登录后使用本人账号购票')
-    router.push({ name: 'login', query: { redirect: route.fullPath } })
-    return
-  }
+function handleBuyPass() {
   if (!spot.value) return
-
-  booking.value = true
-  try {
-    const res = await orderApi.seckill({ spotId: spot.value.id })
-    queueOrderNo.value = res.orderNo
-    queueStatus.value = res.status
-    queueMessage.value = res.message
-    queueModalOpen.value = true
-    startPolling(res.orderNo)
-  } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '抢购失败')
-  } finally {
-    booking.value = false
-  }
+  void submitSeckill(spot.value.id)
 }
 
-function startPolling(orderNo: string) {
-  stopPolling()
-  let attempts = 0
-  pollTimer = window.setInterval(async () => {
-    attempts++
-    try {
-      const res = await orderApi.pollResult(orderNo)
-      queueStatus.value = res.status
-      queueMessage.value = res.message
-      if (res.status === 'PAID') {
-        stopPolling()
-        toast.success('领取成功！3D 虚拟参观门票已自动发放至您的账号')
-        window.setTimeout(() => {
-          queueModalOpen.value = false
-          router.push({ path: '/orders', query: { highlight: orderNo } })
-        }, 700)
-      } else if (res.status === 'UNPAID') {
-        stopPolling()
-        toast.success('锁定门票成功！正在前往收银台')
-        window.setTimeout(() => {
-          queueModalOpen.value = false
-          router.push(`/cashier/${orderNo}`)
-        }, 700)
-      } else if (res.status === 'FAILED' || res.status === 'CLOSED_TIMEOUT') {
-        stopPolling()
-        toast.error(res.message || '抢购未成功')
-      }
-    } catch {
-      // keep polling briefly
-    }
-    if (attempts >= 20) {
-      stopPolling()
-      queueMessage.value = '订单仍在异步建单队列中，您可前往「我的门票」查看最新进度'
-    }
-  }, 800)
-}
-
-function stopPolling() {
-  if (pollTimer !== null) {
-    window.clearInterval(pollTimer)
-    pollTimer = null
-  }
-}
-
-const togglingSpotLike = ref(false)
-
-async function handleToggleSpotLike() {
+function handleLike() {
   if (!spot.value) return
-  if (!auth.isAuthenticated) {
-    toast.info('请先登录后为该景点点赞')
-    router.push({ name: 'login', query: { redirect: route.fullPath } })
-    return
-  }
-  if (togglingSpotLike.value) return
-  togglingSpotLike.value = true
-  const prevLiked = spot.value.likedByMe
-  const prevCount = spot.value.likeCount
-  spot.value.likedByMe = !prevLiked
-  spot.value.likeCount = Math.max(0, prevCount + (spot.value.likedByMe ? 1 : -1))
-  try {
-    const res = await spotInteractionApi.toggleSpotLike(spot.value.id)
-    spot.value.likedByMe = res.liked
-    spot.value.likeCount = res.likeCount
-  } catch (e: unknown) {
-    spot.value.likedByMe = prevLiked
-    spot.value.likeCount = prevCount
-    toast.error(e instanceof Error ? e.message : '点赞失败')
-  } finally {
-    togglingSpotLike.value = false
-  }
+  void toggleSpotLike(spot.value, '请先登录后为该景点点赞')
 }
 
 function scrollToComments() {
@@ -202,6 +116,11 @@ function handleCommentStatsChanged(payload: { commentCount: number; avgRating: n
   spot.value.avgRating = payload.avgRating
 }
 
+watch(spotId, () => {
+  resetQueue()
+  loadData()
+})
+
 onMounted(() => {
   loadData()
   countdownClock = window.setInterval(() => {
@@ -210,7 +129,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  stopPolling()
   if (countdownClock !== null) {
     window.clearInterval(countdownClock)
     countdownClock = null
@@ -262,7 +180,7 @@ onUnmounted(() => {
               <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  @click="handleToggleSpotLike"
+                  @click="handleLike"
                   class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition shadow-sm"
                   :class="
                     spot.likedByMe
@@ -335,7 +253,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Account binding info (no third-party visitors) -->
+            <!-- Account binding info -->
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1">
               <div class="inline-flex items-center gap-1.5">
                 <UserCheck class="w-4 h-4 text-emerald-600 shrink-0" />
@@ -359,12 +277,11 @@ onUnmounted(() => {
                   class="text-2xl font-bold tabular-nums"
                   :class="isFreePass ? 'text-emerald-700' : 'text-cinnabar-600'"
                 >
-                  {{ isFreePass ? '免费' : `¥${Number(spot.basePrice).toFixed(2)}` }}
+                  {{ formatPrice(spot.basePrice) }}
                 </div>
               </div>
 
               <div class="flex flex-wrap items-center gap-2.5">
-                <!-- Already owns pass -->
                 <template v-if="spot.hasValidTicket">
                   <button
                     v-if="spot.virtualTourEnabled"
@@ -391,7 +308,6 @@ onUnmounted(() => {
                   </button>
                 </template>
 
-                <!-- Purchase CTA -->
                 <button
                   v-else
                   type="button"
@@ -411,7 +327,7 @@ onUnmounted(() => {
                             ? '当前门票已售罄'
                             : isFreePass
                               ? '免费领取 3D 参观票'
-                              : `立即抢购（¥${Number(spot.basePrice).toFixed(2)}）`
+                              : `立即抢购（${formatPrice(spot.basePrice)}）`
                   }}
                 </button>
               </div>
@@ -420,41 +336,16 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Preserved Visitor Reviews & Multi-level Comments -->
+      <!-- Visitor Reviews & Multi-level Comments -->
       <SpotCommentSection :spot-id="spot.id" @stats-changed="handleCommentStatsChanged" />
     </div>
 
-    <!-- Async Queuing Poll Modal -->
-    <div v-if="queueModalOpen" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl border border-ivory-300">
-        <div
-          class="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center"
-          :class="queueStatus === 'UNPAID' || queueStatus === 'PAID' ? 'bg-emerald-100 text-emerald-600' : 'bg-cinnabar-50 text-cinnabar-600'"
-        >
-          <CheckCircle2 v-if="queueStatus === 'UNPAID' || queueStatus === 'PAID'" class="w-7 h-7" />
-          <Loader2 v-else class="w-7 h-7 animate-spin" />
-        </div>
-        <h3 class="font-serif text-lg font-bold text-ink-900">
-          {{
-            queueStatus === 'PAID'
-              ? '免费领票成功！'
-              : queueStatus === 'UNPAID'
-                ? '锁定门票成功！'
-                : '抢票排队受理中'
-          }}
-        </h3>
-        <p class="text-xs text-slate-500 mt-1 tabular-nums">订单号：{{ queueOrderNo }}</p>
-        <p class="text-sm text-slate-700 mt-3">{{ queueMessage }}</p>
-        <div class="mt-5 flex justify-center gap-2">
-          <button
-            v-if="queueStatus !== 'UNPAID' && queueStatus !== 'PAID'"
-            @click="() => { stopPolling(); queueModalOpen = false; router.push('/orders') }"
-            class="px-4 py-2 rounded-xl border border-ivory-300 text-xs font-medium text-slate-700 hover:bg-ivory-100"
-          >
-            前往我的门票查看
-          </button>
-        </div>
-      </div>
-    </div>
+    <SeckillQueueModal
+      :open="queueModalOpen"
+      :order-no="queueOrderNo"
+      :status="queueStatus"
+      :message="queueMessage"
+      @go-orders="closeAndGoOrders"
+    />
   </div>
 </template>

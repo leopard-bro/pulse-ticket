@@ -1,22 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { orderApi, ticketApi } from '@/api/endpoints'
-import { useToastStore } from '@/stores/toast'
+import { Ticket } from 'lucide-vue-next'
+import { getErrorMessage, orderApi, ticketApi } from '@/api'
 import { useConfirmStore } from '@/stores/confirm'
-import { formatDateTime } from '@/utils/datetime'
-import type { ETicketVO, OrderVO } from '@/types/api'
-import QrCodeCanvas from '@/components/QrCodeCanvas.vue'
-import {
-  Compass,
-  Copy,
-  CreditCard,
-  QrCode,
-  RotateCcw,
-  Ticket,
-  ChevronDown,
-  ChevronUp
-} from 'lucide-vue-next'
+import { useToastStore } from '@/stores/toast'
+import { isFreeAmount } from '@/utils/formatters'
+import type { ETicketVO, OrderVO } from '@/types/order'
+import OrderCard from '@/components/orders/OrderCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,68 +43,75 @@ const tabs: { label: string; value: number | undefined }[] = [
   { label: '超时关闭', value: 2 }
 ]
 
-async function fetchOrdersAndTickets() {
+function applyAutoExpand() {
+  const map = ticketByOrderNo.value
+  const highlight = typeof route.query.highlight === 'string' ? route.query.highlight : ''
+  if (highlight && map[highlight]) {
+    expandedOrderNos.value[highlight] = true
+  } else if (route.query.expand === 'first' || activeStatus.value === 1) {
+    const firstWithTicket = orders.value.find((o) => Boolean(map[o.orderNo]))
+    if (firstWithTicket) {
+      expandedOrderNos.value[firstWithTicket.orderNo] = true
+    }
+  }
+}
+
+async function fetchTickets() {
+  const ticketList = await ticketApi.myTickets()
+  const map: Record<string, ETicketVO> = {}
+  ticketList.forEach((t) => {
+    map[String(t.orderNo)] = t
+  })
+  ticketByOrderNo.value = map
+}
+
+async function fetchOrders(options: { refreshTickets?: boolean; autoExpand?: boolean } = {}) {
   loading.value = true
   try {
-    const [orderRes, ticketList] = await Promise.all([
-      orderApi.myOrders({
-        status: activeStatus.value,
-        cursor: cursorStack.value[pageIndex.value],
-        size
-      }),
-      ticketApi.myTickets()
+    const orderPromise = orderApi.myOrders({
+      status: activeStatus.value,
+      cursor: cursorStack.value[pageIndex.value],
+      size
+    })
+    const [orderRes] = await Promise.all([
+      orderPromise,
+      options.refreshTickets ? fetchTickets() : Promise.resolve()
     ])
     orders.value = orderRes.records
     total.value = orderRes.total
     nextCursor.value = orderRes.nextCursor ?? null
     hasMore.value = Boolean(orderRes.hasMore)
 
-    const map: Record<string, ETicketVO> = {}
-    ticketList.forEach((t) => {
-      map[String(t.orderNo)] = t
-    })
-    ticketByOrderNo.value = map
-
-    const highlight = typeof route.query.highlight === 'string' ? route.query.highlight : ''
-    if (highlight && map[highlight]) {
-      expandedOrderNos.value[highlight] = true
-    } else if (route.query.expand === 'first' || activeStatus.value === 1) {
-      const firstWithTicket = orderRes.records.find((o) => Boolean(map[o.orderNo]))
-      if (firstWithTicket) {
-        expandedOrderNos.value[firstWithTicket.orderNo] = true
-      }
+    if (options.autoExpand) {
+      applyAutoExpand()
     }
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '加载门票与订单失败')
+    toast.error(getErrorMessage(e, '加载门票与订单失败'))
   } finally {
     loading.value = false
   }
 }
 
-function resetAndFetch() {
+function selectTab(val: number | undefined) {
+  activeStatus.value = val
   cursorStack.value = [undefined]
   pageIndex.value = 0
   nextCursor.value = null
   hasMore.value = false
-  fetchOrdersAndTickets()
-}
-
-function selectTab(val: number | undefined) {
-  activeStatus.value = val
-  resetAndFetch()
+  fetchOrders({ autoExpand: val === 1 })
 }
 
 function goPrevPage() {
   if (pageIndex.value <= 0) return
   pageIndex.value--
-  fetchOrdersAndTickets()
+  fetchOrders()
 }
 
 function goNextPage() {
   if (!hasMore.value || !nextCursor.value) return
   cursorStack.value[pageIndex.value + 1] = nextCursor.value
   pageIndex.value++
-  fetchOrdersAndTickets()
+  fetchOrders()
 }
 
 function toggleTicketPanel(orderNo: string) {
@@ -131,7 +129,7 @@ async function copyCode(code: string) {
 
 async function handleCancelOrRefund(order: OrderVO) {
   const isUnpaid = order.status === 0
-  const isFree = Number(order.payAmount) === 0
+  const isFree = isFreeAmount(order.payAmount)
   const accepted = await confirm.open({
     title: isUnpaid ? '取消待支付订单' : '确认申请退票',
     message: isUnpaid
@@ -159,41 +157,15 @@ async function handleCancelOrRefund(order: OrderVO) {
     )
     cursorStack.value = [undefined]
     pageIndex.value = 0
-    await fetchOrdersAndTickets()
+    await fetchOrders({ refreshTickets: true })
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '操作失败')
+    toast.error(getErrorMessage(e, '操作失败'))
   } finally {
     processingOrder.value = ''
   }
 }
 
-function statusBadgeClass(status: number): string {
-  switch (status) {
-    case 0:
-      return 'bg-amber-100 text-amber-800'
-    case 1:
-      return 'bg-emerald-100 text-emerald-800'
-    case 4:
-      return 'bg-sky-100 text-sky-800'
-    case 3:
-      return 'bg-slate-200 text-slate-700'
-    default:
-      return 'bg-slate-100 text-slate-500'
-  }
-}
-
-function passStatusLabel(order: OrderVO): string {
-  if (order.status === 1) return '已生效'
-  return order.statusLabel
-}
-
-function passTypeText(order: OrderVO): string {
-  if (order.timeSlot === 0) return '3D 虚拟参观通票（不限时段）'
-  if (order.playDate) return `${order.playDate} ${order.timeSlotLabel}`
-  return order.timeSlotLabel || '3D 虚拟参观通票'
-}
-
-onMounted(fetchOrdersAndTickets)
+onMounted(() => fetchOrders({ refreshTickets: true, autoExpand: true }))
 </script>
 
 <template>
@@ -216,6 +188,7 @@ onMounted(fetchOrdersAndTickets)
       <button
         v-for="tab in tabs"
         :key="tab.label"
+        type="button"
         @click="selectTab(tab.value)"
         class="px-3.5 py-1.5 rounded-full text-xs font-medium border transition"
         :class="
@@ -232,170 +205,33 @@ onMounted(fetchOrdersAndTickets)
       <div v-for="n in 3" :key="n" class="bg-white rounded-2xl h-36 border border-ivory-300 animate-pulse"></div>
     </div>
 
-    <div v-else-if="orders.length === 0" class="bg-white rounded-2xl border border-ivory-300 p-12 text-center text-slate-500 text-sm">
+    <div
+      v-else-if="orders.length === 0"
+      class="bg-white rounded-2xl border border-ivory-300 p-12 text-center text-slate-500 text-sm"
+    >
       暂无对应状态的门票记录，前往「景区大厅」解锁您的 3D 云游体验吧。
     </div>
 
     <div v-else class="space-y-4">
-      <div
+      <OrderCard
         v-for="order in orders"
         :key="order.orderNo"
-        class="bg-white rounded-2xl border shadow-sm transition overflow-hidden"
-        :class="
-          route.query.highlight === order.orderNo
-            ? 'border-cinnabar-500 ring-2 ring-cinnabar-500/15'
-            : 'border-ivory-300 hover:border-cinnabar-500/40'
-        "
-      >
-        <div class="p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ivory-200 text-xs">
-            <div class="text-slate-500 tabular-nums">
-              订单号：<span class="font-mono font-medium text-ink-800">{{ order.orderNo }}</span>
-              <span class="mx-2 text-ivory-300">|</span>
-              下单时间：{{ formatDateTime(order.createdAt) }}
-            </div>
-            <span class="px-2.5 py-0.5 rounded-full font-semibold whitespace-nowrap" :class="statusBadgeClass(order.status)">
-              {{ passStatusLabel(order) }}
-            </span>
-          </div>
-
-          <div class="pt-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="space-y-1">
-              <h2 class="font-serif text-lg font-bold text-ink-900">{{ order.spotName || `景区 #${order.spotId}` }}</h2>
-              <div class="text-xs text-slate-600">
-                {{ passTypeText(order) }} · 持票账号：<strong class="text-ink-900">{{ order.visitorName }}</strong>
-              </div>
-              <div v-if="order.status === 0 && order.expireAt" class="text-xs text-amber-700 tabular-nums">
-                支付截止：{{ formatDateTime(order.expireAt) }}
-              </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2.5">
-              <div class="text-right mr-2">
-                <div class="text-[11px] text-slate-400">订单金额</div>
-                <div
-                  class="text-lg font-bold tabular-nums"
-                  :class="Number(order.payAmount) === 0 ? 'text-emerald-700' : 'text-cinnabar-600'"
-                >
-                  {{ Number(order.payAmount) === 0 ? '免费' : `¥${Number(order.payAmount).toFixed(2)}` }}
-                </div>
-              </div>
-
-              <button
-                v-if="order.status === 0"
-                @click="router.push(`/cashier/${order.orderNo}`)"
-                class="px-4 py-2 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <CreditCard class="w-3.5 h-3.5" />
-                去支付
-              </button>
-
-              <button
-                v-if="(order.status === 1 || order.status === 4) && order.virtualTourEnabled"
-                @click="router.push(`/spots/${order.spotId}/virtual-tour`)"
-                class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-ink-900 to-cinnabar-700 hover:from-ink-800 hover:to-cinnabar-600 text-amber-100 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap"
-              >
-                <Compass class="w-3.5 h-3.5 text-amber-300" />
-                进入 3D 实景
-              </button>
-
-              <button
-                v-if="ticketByOrderNo[order.orderNo]"
-                type="button"
-                @click="toggleTicketPanel(order.orderNo)"
-                class="px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
-                :class="
-                  expandedOrderNos[order.orderNo]
-                    ? 'bg-ivory-200 text-ink-900 border border-ivory-300'
-                    : 'bg-ink-800 hover:bg-ink-900 text-white'
-                "
-              >
-                <QrCode class="w-3.5 h-3.5" />
-                <span>{{ expandedOrderNos[order.orderNo] ? '收起凭证' : '数字凭证' }}</span>
-                <ChevronUp v-if="expandedOrderNos[order.orderNo]" class="w-3.5 h-3.5" />
-                <ChevronDown v-else class="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                v-if="order.status === 0 || order.status === 1"
-                :disabled="processingOrder === order.orderNo"
-                @click="handleCancelOrRefund(order)"
-                class="px-3.5 py-2 rounded-xl border border-ivory-300 hover:border-red-400 hover:text-red-700 text-slate-600 text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <RotateCcw class="w-3.5 h-3.5" />
-                {{ order.status === 0 ? '取消' : '退票' }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Embedded Commemorative Digital Pass Drawer -->
-        <div
-          v-if="ticketByOrderNo[order.orderNo] && expandedOrderNos[order.orderNo]"
-          class="border-t border-dashed border-ivory-300 bg-ivory-50/90 px-5 py-4 flex flex-col sm:flex-row items-center gap-5"
-        >
-          <QrCodeCanvas
-            :value="ticketByOrderNo[order.orderNo].ticketCode"
-            :size="116"
-            :dimmed="ticketByOrderNo[order.orderNo].ticketStatus === 2"
-          />
-
-          <div class="flex-1 min-w-0 space-y-2 text-xs w-full">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-semibold text-ink-900 text-sm">3D 虚拟参观数字纪念票根</span>
-              <span
-                class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap"
-                :class="
-                  ticketByOrderNo[order.orderNo].ticketStatus === 2
-                    ? 'bg-slate-200 text-slate-600 border-slate-300'
-                    : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                "
-              >
-                {{ ticketByOrderNo[order.orderNo].ticketStatus === 2 ? '已作废' : '永久有效' }}
-              </span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600">
-              <div>
-                持票账号：<strong class="text-ink-900">{{ ticketByOrderNo[order.orderNo].visitorName }}</strong>
-                <span
-                  v-if="ticketByOrderNo[order.orderNo].idCardMasked && ticketByOrderNo[order.orderNo].idCardMasked.startsWith('@')"
-                  class="ml-1.5 text-slate-400"
-                >
-                  {{ ticketByOrderNo[order.orderNo].idCardMasked }}
-                </span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <span>数字票号：</span>
-                <code class="font-mono font-bold text-sm text-cinnabar-700 bg-cinnabar-50 px-2 py-0.5 rounded">
-                  {{ ticketByOrderNo[order.orderNo].ticketCode }}
-                </code>
-                <button
-                  type="button"
-                  @click="copyCode(ticketByOrderNo[order.orderNo].ticketCode)"
-                  class="p-1 rounded hover:bg-ivory-200 text-slate-500"
-                  title="复制数字票号"
-                  aria-label="复制数字票号"
-                >
-                  <Copy class="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <div class="text-[11px] text-slate-500">
-              {{
-                ticketByOrderNo[order.orderNo].ticketStatus === 2
-                  ? '该门票已随退票作废。'
-                  : '凭本人登录账号即可无限次进入该景区 3D 虚拟展馆漫游，不限日期与时段。'
-              }}
-            </div>
-          </div>
-        </div>
-      </div>
+        :order="order"
+        :ticket="ticketByOrderNo[order.orderNo]"
+        :highlighted="route.query.highlight === order.orderNo"
+        :expanded="Boolean(expandedOrderNos[order.orderNo])"
+        :processing="processingOrder === order.orderNo"
+        @pay="(no) => router.push(`/cashier/${no}`)"
+        @enter-tour="(spotId) => router.push(`/spots/${spotId}/virtual-tour`)"
+        @toggle-ticket="toggleTicketPanel"
+        @cancel-or-refund="handleCancelOrRefund"
+        @copy-code="copyCode"
+      />
 
       <!-- Cursor Pagination -->
       <div v-if="pageIndex > 0 || hasMore" class="flex items-center justify-center gap-2 pt-4">
         <button
+          type="button"
           :disabled="pageIndex <= 0"
           @click="goPrevPage"
           class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs disabled:opacity-40"
@@ -404,6 +240,7 @@ onMounted(fetchOrdersAndTickets)
         </button>
         <span class="px-3 py-1.5 text-xs text-slate-600 tabular-nums">第 {{ pageIndex + 1 }} 页</span>
         <button
+          type="button"
           :disabled="!hasMore"
           @click="goNextPage"
           class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs disabled:opacity-40"

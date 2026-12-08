@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
-import {
-  Activity,
-  Building2,
-  ArrowLeft,
-  LogOut,
-  Ticket
-} from 'lucide-vue-next'
+import { Activity, ArrowLeft, Building2, LogOut, Ticket } from 'lucide-vue-next'
 
 const auth = useAuthStore()
 const router = useRouter()
+
+const navItems = [
+  { to: '/admin', label: '监控与一致性', icon: Activity, exact: true },
+  { to: '/admin/spots', label: '景点放票管理', icon: Building2, exact: false }
+]
 
 function handleLogout() {
   auth.logout()
@@ -32,20 +31,15 @@ function handleLogout() {
 
         <nav class="flex items-center gap-1.5 text-xs overflow-x-auto">
           <RouterLink
-            to="/admin"
-            exact-active-class="bg-cinnabar-600 text-white font-semibold"
+            v-for="item in navItems"
+            :key="item.to"
+            :to="item.to"
+            :exact-active-class="item.exact ? 'bg-cinnabar-600 text-white font-semibold' : undefined"
+            :active-class="!item.exact ? 'bg-cinnabar-600 text-white font-semibold' : undefined"
             class="px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition whitespace-nowrap inline-flex items-center gap-1.5"
           >
-            <Activity class="w-3.5 h-3.5" />
-            监控与一致性
-          </RouterLink>
-          <RouterLink
-            to="/admin/spots"
-            active-class="bg-cinnabar-600 text-white font-semibold"
-            class="px-3 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition whitespace-nowrap inline-flex items-center gap-1.5"
-          >
-            <Building2 class="w-3.5 h-3.5" />
-            景点放票管理
+            <component :is="item.icon" class="w-3.5 h-3.5" />
+            {{ item.label }}
           </RouterLink>
         </nav>
 
@@ -58,6 +52,7 @@ function handleLogout() {
             <ArrowLeft class="w-4 h-4" />
           </RouterLink>
           <button
+            type="button"
             @click="handleLogout"
             title="退出登录"
             class="p-1.5 rounded-lg text-red-300 hover:bg-red-950/60 transition"
@@ -68,7 +63,7 @@ function handleLogout() {
       </div>
     </header>
 
-    <!-- Desktop Sidebar (>= lg): Clean 2 Modules -->
+    <!-- Desktop Sidebar (>= lg) -->
     <aside class="hidden lg:flex w-60 shrink-0 bg-ink-900 text-slate-200 flex-col border-r border-slate-800">
       <div class="h-16 px-5 flex items-center gap-2.5 border-b border-slate-800">
         <div class="w-8 h-8 rounded-lg bg-cinnabar-600 flex items-center justify-center text-white shrink-0">
@@ -82,20 +77,15 @@ function handleLogout() {
 
       <nav class="flex-1 p-3 space-y-1 text-sm">
         <RouterLink
-          to="/admin"
-          exact-active-class="bg-cinnabar-600 text-white font-medium"
+          v-for="item in navItems"
+          :key="item.to"
+          :to="item.to"
+          :exact-active-class="item.exact ? 'bg-cinnabar-600 text-white font-medium' : undefined"
+          :active-class="!item.exact ? 'bg-cinnabar-600 text-white font-medium' : undefined"
           class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition whitespace-nowrap"
         >
-          <Activity class="w-4 h-4 shrink-0" />
-          监控与一致性
-        </RouterLink>
-        <RouterLink
-          to="/admin/spots"
-          active-class="bg-cinnabar-600 text-white font-medium"
-          class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition whitespace-nowrap"
-        >
-          <Building2 class="w-4 h-4 shrink-0" />
-          景点放票管理
+          <component :is="item.icon" class="w-4 h-4 shrink-0" />
+          {{ item.label }}
         </RouterLink>
       </nav>
 
@@ -112,6 +102,7 @@ function handleLogout() {
           返回游客购票端
         </RouterLink>
         <button
+          type="button"
           @click="handleLogout"
           class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-red-300 hover:bg-red-950/50 transition"
         >

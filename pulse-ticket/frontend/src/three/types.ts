@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import type { VirtualTourHotspotVO } from '@/types/api'
+import type { VirtualTourHotspotVO } from '@/types/virtualTour'
 
 export type CameraMode = 'first-person' | 'panoramic'
 
@@ -48,23 +48,22 @@ export interface ZoneLabel {
   maxZ: number
 }
 
+export interface SceneMetadata {
+  isInteriorMuseum: boolean
+  hotspotHintLabel: string
+  defaultZoneName: string
+}
+
 export interface ModelSlotSpec {
   id: string
   label: string
   category: 'relic' | 'landmark' | 'prop'
-  /** Default relative URL under public/models/ (e.g. /models/sanxingdui/sacred-tree.glb) */
   defaultPath: string
-  /** World-space or parent-local anchor at the bottom-center of the object */
   anchor: Vec3Tuple
-  /** Auto-normalized height in meters when a GLB is loaded */
   targetHeight: number
-  /** Optional max horizontal width/depth clamp in meters so models never overflow pedestals */
   maxFootprint?: number
-  /** Default facing yaw in radians */
   rotationY?: number
-  /** Recommended source hint shown in the in-app Model Workshop */
   recommendedSource: string
-  /** Ready-to-copy prompt for Tripo / Meshy / Hunyuan3D */
   promptHint: string
 }
 
@@ -116,6 +115,7 @@ export interface SceneBuildContext {
 
 export interface VirtualSceneHandle {
   scene: THREE.Scene
+  meta: SceneMetadata
   worldBounds: { minX: number; maxX: number; minZ: number; maxZ: number }
   spawnPoint: { x: number; z: number; yaw: number; pitch: number }
   colliders: ColliderBox[]

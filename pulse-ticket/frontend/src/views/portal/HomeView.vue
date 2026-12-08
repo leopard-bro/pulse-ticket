@@ -1,25 +1,25 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { spotApi, spotInteractionApi } from '@/api/endpoints'
-import { useAuthStore } from '@/stores/auth'
+import { getErrorMessage, spotApi } from '@/api'
+import { useSpotLike } from '@/composables/useSpotLike'
 import { useToastStore } from '@/stores/toast'
-import type { SpotDetailVO } from '@/types/api'
+import { formatPrice, isFreeAmount } from '@/utils/formatters'
+import type { SpotDetailVO } from '@/types/spot'
 import {
-  Search,
-  MapPin,
   ArrowRight,
-  ShieldCheck,
-  Heart,
-  MessageSquare,
-  Star,
   Compass,
+  Heart,
+  MapPin,
+  MessageSquare,
+  Search,
+  ShieldCheck,
+  Star,
   Ticket
 } from 'lucide-vue-next'
 
-const router = useRouter()
-const auth = useAuthStore()
 const toast = useToastStore()
+const { toggleSpotLike } = useSpotLike()
+
 const spots = ref<SpotDetailVO[]>([])
 const brokenCovers = ref<Record<number, boolean>>({})
 const loading = ref(true)
@@ -35,7 +35,7 @@ async function fetchSpots() {
       keyword: keyword.value.trim() || undefined
     })
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '加载景区列表失败')
+    toast.error(getErrorMessage(e, '加载景区列表失败'))
   } finally {
     loading.value = false
   }
@@ -44,27 +44,6 @@ async function fetchSpots() {
 function selectCity(city: string) {
   selectedCity.value = city
   fetchSpots()
-}
-
-async function handleQuickLike(spot: SpotDetailVO) {
-  if (!auth.isAuthenticated) {
-    toast.info('请先登录后为心仪景点点赞')
-    router.push('/login')
-    return
-  }
-  const prevLiked = spot.likedByMe
-  const prevCount = spot.likeCount
-  spot.likedByMe = !prevLiked
-  spot.likeCount = Math.max(0, prevCount + (spot.likedByMe ? 1 : -1))
-  try {
-    const res = await spotInteractionApi.toggleSpotLike(spot.id)
-    spot.likedByMe = res.liked
-    spot.likeCount = res.likeCount
-  } catch (e: unknown) {
-    spot.likedByMe = prevLiked
-    spot.likeCount = prevCount
-    toast.error(e instanceof Error ? e.message : '点赞失败')
-  }
 }
 
 onMounted(fetchSpots)
@@ -206,7 +185,7 @@ onMounted(fetchSpots)
             <div class="mt-3 flex items-center gap-3 text-xs text-slate-500">
               <button
                 type="button"
-                @click.prevent.stop="handleQuickLike(spot)"
+                @click.prevent.stop="toggleSpotLike(spot)"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border transition"
                 :class="
                   spot.likedByMe
@@ -230,10 +209,10 @@ onMounted(fetchSpots)
 
             <div class="mt-3 pt-3 border-t border-ivory-200 flex items-center justify-between">
               <div>
-                <span v-if="Number(spot.basePrice) === 0" class="text-base font-bold text-emerald-700">免费领取</span>
+                <span v-if="isFreeAmount(spot.basePrice)" class="text-base font-bold text-emerald-700">免费领取</span>
                 <template v-else>
                   <span class="text-lg font-bold text-cinnabar-600 tabular-nums">
-                    ¥{{ Number(spot.basePrice).toFixed(2) }}
+                    {{ formatPrice(spot.basePrice) }}
                   </span>
                   <span class="text-[11px] text-slate-400 ml-1">/通票</span>
                 </template>

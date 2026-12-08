@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authApi } from '@/api/endpoints'
+import { ArrowLeft, Eye, EyeOff, Sparkles, Ticket } from 'lucide-vue-next'
+import { authApi, getErrorMessage } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { Ticket, Sparkles, ArrowLeft, Eye, EyeOff } from 'lucide-vue-next'
 import { validatePhone } from '@/utils/validation'
 
 const route = useRoute()
@@ -50,7 +50,7 @@ async function handleLogin() {
       router.push('/')
     }
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '登录失败')
+    toast.error(getErrorMessage(e, '登录失败'))
   } finally {
     submitting.value = false
   }
@@ -70,7 +70,7 @@ async function handleRegister() {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     router.push(redirect || '/')
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '注册失败')
+    toast.error(getErrorMessage(e, '注册失败'))
   } finally {
     submitting.value = false
   }
@@ -161,7 +161,7 @@ async function handleRegister() {
               {{ submitting ? '登录中...' : '立即登录' }}
             </button>
 
-            <!-- Quick Demo Account Switcher (2 roles: USER & ADMIN) -->
+            <!-- Quick Demo Account Switcher -->
             <div class="pt-4 border-t border-ivory-200">
               <div class="flex items-center gap-1.5 text-xs text-slate-500 mb-2.5">
                 <Sparkles class="w-3.5 h-3.5 text-amber-500" />
@@ -188,7 +188,7 @@ async function handleRegister() {
             </div>
           </form>
 
-          <!-- Register Form (Account-only, no third-party ID card needed) -->
+          <!-- Register Form -->
           <form v-else @submit.prevent="handleRegister" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-3">
               <div>

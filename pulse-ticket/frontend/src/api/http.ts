@@ -1,10 +1,20 @@
 import axios, { AxiosError } from 'axios'
-import type { ApiResult } from '@/types/api'
+import type { ApiResult } from '@/types/common'
 
 const http = axios.create({
   baseURL: '/api/v1',
   timeout: 15000
 })
+
+let unauthorizedHandler: (() => void) | null = null
+
+/**
+ * Register a callback invoked when the backend returns 401 / 40100
+ * so Pinia auth state and router stay synchronized with localStorage.
+ */
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler
+}
 
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem('pt_token')
@@ -25,8 +35,12 @@ export class ApiError extends Error {
   }
 }
 
+export function getErrorMessage(err: unknown, fallback = '操作失败'): string {
+  return err instanceof Error && err.message ? err.message : fallback
+}
+
 function sanitizeErrorMessage(message: string): string {
-  // Strip raw Bean Validation field prefixes like "idCard: 身份证号需为 18 位有效格式"
+  // Strip raw Bean Validation field prefixes like "phone: 请输入有效的手机号"
   return message
     .split(/;\s*/)
     .map((part) => part.replace(/^[a-zA-Z0-9_.]+\s*:\s*/, '').trim())
@@ -50,8 +64,12 @@ export async function unwrap<T>(promise: Promise<{ data: ApiResult<T> }>): Promi
     const respData = axiosErr.response?.data
     if (respData && typeof respData.message === 'string') {
       if (axiosErr.response?.status === 401 && respData.code === 40100) {
-        localStorage.removeItem('pt_token')
-        localStorage.removeItem('pt_user')
+        if (unauthorizedHandler) {
+          unauthorizedHandler()
+        } else {
+          localStorage.removeItem('pt_token')
+          localStorage.removeItem('pt_user')
+        }
       }
       throw new ApiError(
         respData.code ?? axiosErr.response?.status ?? 500,

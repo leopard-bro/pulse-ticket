@@ -1,389 +1,63 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import type { VirtualTourHotspotVO } from '@/types/api'
-import type {
-  BakedLightmapController,
-  BakedLightmapState,
-  CameraPreset,
-  ColliderBox,
-  HotspotRuntime,
-  LightingPreset,
-  SceneBuildContext,
-  VirtualSceneHandle,
-  ZoneLabel
-} from '../types'
-import {
-  createContactShadowTexture,
-  createCourtyardBrickPbr,
-  createDoorLatticePbr,
-  createGlazedTilePbr,
-  createHammeredGoldPbr,
-  createHexiPaintingPbr,
-  createMarblePbr,
-  createPalaceWallPbr,
-  createPlaqueTexture,
-  createSoftGlowTexture,
-  createWaterNormalTexture
-} from '../textures'
+import type { VirtualTourHotspotVO } from '@/types/virtualTour'
+import type { ColliderBox, LightingPreset, SceneBuildContext, VirtualSceneHandle } from '../types'
 import { EnvironmentRig } from '../environment'
 import { ModelSlotManager } from '../modelSlots'
-import { loadBakedLightmapHall, type BakedHallResult } from '../bakedLightmap'
-
-/**
- * Builds an authentic curved Chinese imperial hip roof (举折庑殿顶 + 飞檐翘角)
- * using subdivided curved slope strips and gently upturned corner eaves so glazed
- * yellow tiles shimmer naturally under IBL and sunlight.
- */
-function createHipRoofGeometry(
-  baseWidth: number,
-  baseDepth: number,
-  ridgeLength: number,
-  height: number,
-  eaveLift = 0.42
-): THREE.BufferGeometry {
-  const hw = baseWidth / 2
-  const hd = baseDepth / 2
-  const hr = Math.max(0.05, Math.min(ridgeLength / 2, hw - 0.5))
-  const bands = 5
-
-  const positions: number[] = []
-  const uvs: number[] = []
-
-  const pushQuad = (
-    p00: [number, number, number],
-    p10: [number, number, number],
-    p11: [number, number, number],
-    p01: [number, number, number],
-    uv00: [number, number],
-    uv10: [number, number],
-    uv11: [number, number],
-    uv01: [number, number]
-  ) => {
-    positions.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01)
-    uvs.push(...uv00, ...uv10, ...uv11, ...uv00, ...uv11, ...uv01)
-  }
-
-  const uW = baseWidth / 6.2
-  const uD = baseDepth / 6.2
-  const vMax = Math.max(1.2, Math.hypot(hd, height) / 4.2)
-
-  // Helper returning the 4 ring corner points at normalized elevation t in [0, 1]
-  // Uses concave roof profile (t^1.38) + subtle upturned corner lift at t = 0
-  const ringCorners = (t: number) => {
-    const flare = Math.pow(1 - t, 3)
-    const xOut = THREE.MathUtils.lerp(hw + flare * 0.45, hr, t)
-    const zOut = THREE.MathUtils.lerp(hd + flare * 0.45, 0, t)
-    const yMid = height * Math.pow(t, 1.38)
-    const yCorner = yMid + flare * eaveLift
-    return { xOut, zOut, yMid, yCorner }
-  }
-
-  for (let b = 0; b < bands; b++) {
-    const t0 = b / bands
-    const t1 = (b + 1) / bands
-    const r0 = ringCorners(t0)
-    const r1 = ringCorners(t1)
-
-    const v0 = t0 * vMax
-    const v1 = t1 * vMax
-
-    // Subdivide front/back long slopes horizontally into 4 segments so corners smoothly upturn (飞檐翘角)
-    const segsX = 4
-    for (let s = 0; s < segsX; s++) {
-      const a0 = -1 + (2 * s) / segsX
-      const a1 = -1 + (2 * (s + 1)) / segsX
-
-      const cornerFactor = (a: number) => Math.pow(Math.abs(a), 2.4)
-      const y0a = THREE.MathUtils.lerp(r0.yMid, r0.yCorner, cornerFactor(a0))
-      const y0b = THREE.MathUtils.lerp(r0.yMid, r0.yCorner, cornerFactor(a1))
-      const y1a = THREE.MathUtils.lerp(r1.yMid, r1.yCorner, cornerFactor(a0))
-      const y1b = THREE.MathUtils.lerp(r1.yMid, r1.yCorner, cornerFactor(a1))
-
-      const u0a = ((a0 + 1) * 0.5) * uW
-      const u0b = ((a1 + 1) * 0.5) * uW
-
-      // Front slope (+Z)
-      pushQuad(
-        [a0 * r0.xOut, y0a, r0.zOut],
-        [a1 * r0.xOut, y0b, r0.zOut],
-        [a1 * r1.xOut, y1b, r1.zOut],
-        [a0 * r1.xOut, y1a, r1.zOut],
-        [u0a, v0],
-        [u0b, v0],
-        [u0b, v1],
-        [u0a, v1]
-      )
-
-      // Back slope (-Z)
-      pushQuad(
-        [a1 * r0.xOut, y0b, -r0.zOut],
-        [a0 * r0.xOut, y0a, -r0.zOut],
-        [a0 * r1.xOut, y1a, -r1.zOut],
-        [a1 * r1.xOut, y1b, -r1.zOut],
-        [u0a, v0],
-        [u0b, v0],
-        [u0b, v1],
-        [u0a, v1]
-      )
-    }
-
-    // Side slopes (+X and -X) subdivided into 2 segments for smooth corner lift
-    const segsZ = 2
-    for (let s = 0; s < segsZ; s++) {
-      const c0 = -1 + (2 * s) / segsZ
-      const c1 = -1 + (2 * (s + 1)) / segsZ
-
-      const cf = (c: number) => Math.pow(Math.abs(c), 2.2)
-      const y0a = THREE.MathUtils.lerp(r0.yMid, r0.yCorner, cf(c0))
-      const y0b = THREE.MathUtils.lerp(r0.yMid, r0.yCorner, cf(c1))
-      const y1a = THREE.MathUtils.lerp(r1.yMid, r1.yCorner, cf(c0))
-      const y1b = THREE.MathUtils.lerp(r1.yMid, r1.yCorner, cf(c1))
-
-      const u0a = ((c0 + 1) * 0.5) * uD
-      const u0b = ((c1 + 1) * 0.5) * uD
-
-      // Right slope (+X)
-      pushQuad(
-        [r0.xOut, y0b, c1 * r0.zOut],
-        [r0.xOut, y0a, c0 * r0.zOut],
-        [r1.xOut, y1a, c0 * r1.zOut],
-        [r1.xOut, y1b, c1 * r1.zOut],
-        [u0a, v0],
-        [u0b, v0],
-        [u0b, v1],
-        [u0a, v1]
-      )
-
-      // Left slope (-X)
-      pushQuad(
-        [-r0.xOut, y0a, c0 * r0.zOut],
-        [-r0.xOut, y0b, c1 * r0.zOut],
-        [-r1.xOut, y1b, c1 * r1.zOut],
-        [-r1.xOut, y1a, c0 * r1.zOut],
-        [u0a, v0],
-        [u0b, v0],
-        [u0b, v1],
-        [u0a, v1]
-      )
-    }
-  }
-
-  const geom = new THREE.BufferGeometry()
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geom.computeVertexNormals()
-  return geom
-}
-
-/**
- * Builds a 4-sided curved pyramidal Chinese pavilion roof (四角攒尖顶).
- */
-function createPyramidRoofGeometry(width: number, depth: number, height: number): THREE.BufferGeometry {
-  return createHipRoofGeometry(width, depth, 0.25, height, 0.52)
-}
+import { createBakedLightmapSession } from '../shared/bakedController'
+import { createCustomGlbLoader } from '../shared/customGlb'
+import { DisposableTracker } from '../shared/disposables'
+import { animateHotspotMarkers, buildHotspotMarkers } from '../shared/hotspots'
+import { createPlaqueTexture } from '../textures/palace'
+import {
+  getPalaceGroundHeight,
+  getPalaceZoneName,
+  PALACE_BRIDGE_WIDTHS,
+  PALACE_BRIDGE_XS,
+  PALACE_HOTSPOT_THEME,
+  PALACE_META,
+  PALACE_PRESETS,
+  PALACE_SPAWN_POINT,
+  PALACE_TERRACE_COLLIDERS,
+  PALACE_WORLD_BOUNDS,
+  PALACE_ZONES
+} from './config'
+import { createPalaceBakedMaterialMap, createPalaceMaterials } from './materials'
+import { createHipRoofGeometry, createPyramidRoofGeometry } from './roofGeometry'
 
 export function createForbiddenCityScene(
   hotspotData: VirtualTourHotspotVO[],
   context?: SceneBuildContext
 ): VirtualSceneHandle {
   const scene = new THREE.Scene()
-  const disposables: Array<{ dispose: () => void }> = []
-  const track = <T extends { dispose: () => void }>(obj: T): T => {
-    disposables.push(obj)
-    return obj
-  }
+  const tracker = new DisposableTracker()
+  const track = <T extends { dispose: () => void }>(obj: T): T => tracker.track(obj)
 
   // ===== 1. Physical Sky + GPU PMREM Image-Based Lighting (IBL) =====
   const envRig = new EnvironmentRig(scene, context?.renderer ?? null, 'outdoor-sky')
   const slotManager = new ModelSlotManager()
 
-  // ===== 2. Full 512x512 Procedural PBR Material Library (Albedo + Normal + Roughness) =====
-  const tilePbr = track(createGlazedTilePbr(1, 1))
-  const wallPbr = track(createPalaceWallPbr(4, 2))
-  const brickPbr = track(createCourtyardBrickPbr(44, 58))
-  const marblePbr = track(createMarblePbr(5, 2))
-  const hexiPbr = track(createHexiPaintingPbr(10, 1))
-  const doorPbr = track(createDoorLatticePbr(7, 1))
-  const goldPbr = track(createHammeredGoldPbr(2, 2))
-  const waterNormalTex = track(createWaterNormalTexture(20, 3))
-  const contactShadowTex = track(createContactShadowTexture())
-  const glowSpriteTex = track(createSoftGlowTexture())
-
-  const matRoof = track(
-    new THREE.MeshPhysicalMaterial({
-      map: tilePbr.map,
-      normalMap: tilePbr.normalMap,
-      normalScale: new THREE.Vector2(1.4, 1.4),
-      roughnessMap: tilePbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.14,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 1.45,
-      side: THREE.DoubleSide
-    })
-  )
-  const matGold = track(
-    new THREE.MeshStandardMaterial({
-      map: goldPbr.map,
-      normalMap: goldPbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughnessMap: goldPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.9,
-      envMapIntensity: 1.75
-    })
-  )
-  const matCrimsonWall = track(
-    new THREE.MeshStandardMaterial({
-      map: wallPbr.map,
-      normalMap: wallPbr.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: wallPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.02,
-      envMapIntensity: 0.42
-    })
-  )
-  const matPillar = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x9b2119,
-      roughness: 0.28,
-      metalness: 0.06,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.2,
-      envMapIntensity: 0.95
-    })
-  )
-  const matMarble = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xe6dfd2,
-      map: marblePbr.map,
-      normalMap: marblePbr.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: marblePbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.03,
-      envMapIntensity: 0.65
-    })
-  )
-  const matMarbleBright = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xddd5c6,
-      normalMap: marblePbr.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.52,
-      metalness: 0.04,
-      envMapIntensity: 0.68
-    })
-  )
-  const matImperialPath = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xcfc5b4,
-      normalMap: marblePbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.68,
-      metalness: 0.03,
-      envMapIntensity: 0.55
-    })
-  )
-  const matHexi = track(
-    new THREE.MeshStandardMaterial({
-      map: hexiPbr.map,
-      normalMap: hexiPbr.normalMap,
-      normalScale: new THREE.Vector2(1.15, 1.15),
-      roughnessMap: hexiPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.24,
-      envMapIntensity: 1.0
-    })
-  )
-  const matDoors = track(
-    new THREE.MeshStandardMaterial({
-      map: doorPbr.map,
-      normalMap: doorPbr.normalMap,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: doorPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.08,
-      emissive: new THREE.Color(0x000000),
-      emissiveIntensity: 0,
-      envMapIntensity: 0.65
-    })
-  )
-  const matBronze = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x624e2f,
-      normalMap: goldPbr.normalMap,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      roughness: 0.3,
-      metalness: 0.86,
-      envMapIntensity: 1.65
-    })
-  )
-  const matWater = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x1b565c,
-      normalMap: waterNormalTex,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.08,
-      metalness: 0.18,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 2.0
-    })
-  )
-  const matCypress = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x264428,
-      roughness: 0.88,
-      metalness: 0.0,
-      envMapIntensity: 0.35
-    })
-  )
-  const matTrunk = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x4b382a,
-      roughness: 0.92,
-      envMapIntensity: 0.3
-    })
-  )
-  const matGround = track(
-    new THREE.MeshStandardMaterial({
-      map: brickPbr.map,
-      normalMap: brickPbr.normalMap,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: brickPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.02,
-      envMapIntensity: 0.48
-    })
-  )
-  const matDarkTrim = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x241d19,
-      roughness: 0.65,
-      metalness: 0.15,
-      envMapIntensity: 0.5
-    })
-  )
-  const matEaveShadow = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x1e130e,
-      roughness: 0.92,
-      metalness: 0.0
-    })
-  )
-  const matContactShadow = track(
-    new THREE.MeshBasicMaterial({
-      map: contactShadowTex,
-      transparent: true,
-      opacity: 0.46,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1
-    })
-  )
+  // ===== 2. Procedural PBR Material Library =====
+  const {
+    waterNormalTex,
+    glowSpriteTex,
+    matRoof,
+    matGold,
+    matCrimsonWall,
+    matPillar,
+    matMarble,
+    matMarbleBright,
+    matImperialPath,
+    matHexi,
+    matDoors,
+    matBronze,
+    matWater,
+    matCypress,
+    matTrunk,
+    matGround,
+    matDarkTrim,
+    matEaveShadow,
+    matContactShadow
+  } = createPalaceMaterials(tracker)
 
   const proceduralRoot = new THREE.Group()
   proceduralRoot.name = 'ForbiddenCityProceduralRoot'
@@ -890,8 +564,8 @@ export function createForbiddenCityScene(
   riverMesh.receiveShadow = true
   proceduralRoot.add(riverMesh)
 
-  const bridgeXs = [-25, -13, 0, 13, 25]
-  const bridgeWidths = [4.2, 4.6, 7.0, 4.6, 4.2]
+  const bridgeXs = PALACE_BRIDGE_XS
+  const bridgeWidths = PALACE_BRIDGE_WIDTHS
 
   addBox(proceduralAxisShell, 156, 0.4, 0.8, 0, 0.2, 48.8, matMarbleBright)
   addBox(proceduralAxisShell, 156, 0.4, 0.8, 0, 0.2, 39.2, matMarbleBright)
@@ -1324,140 +998,13 @@ export function createForbiddenCityScene(
     }
   }
 
-  // ===== 12. Interactive 3D Landmark Hotspots =====
-  const hotspots: HotspotRuntime[] = []
-  const markerOuterGeom = track(new THREE.OctahedronGeometry(0.85, 0))
-  const markerRingGeom = track(new THREE.TorusGeometry(1.35, 0.08, 10, 28))
-  const markerBeamGeom = track(new THREE.CylinderGeometry(0.06, 0.14, 3.2, 10))
-  const markerHitGeom = track(new THREE.SphereGeometry(2.1, 10, 8))
+  // ===== 12. Interactive 3D Landmark Hotspots & Static Terrace Colliders =====
+  const hotspots = buildHotspotMarkers(scene, hotspotData, tracker, PALACE_HOTSPOT_THEME)
+  colliders.push(...PALACE_TERRACE_COLLIDERS)
 
-  const markerCoreMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xffd76a,
-      emissive: new THREE.Color(0xd96b27),
-      emissiveIntensity: 0.9,
-      roughness: 0.18,
-      metalness: 0.75
-    })
-  )
-  const markerRingMat = track(
-    new THREE.MeshBasicMaterial({
-      color: 0xfce08b,
-      transparent: true,
-      opacity: 0.8
-    })
-  )
-  const markerBeamMat = track(
-    new THREE.MeshBasicMaterial({
-      color: 0xf5b942,
-      transparent: true,
-      opacity: 0.26
-    })
-  )
-  const markerHitMat = track(
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false
-    })
-  )
-
-  for (const h of hotspotData) {
-    const group = new THREE.Group()
-    group.position.set(h.markerX, h.markerY, h.markerZ)
-
-    const gem = new THREE.Mesh(markerOuterGeom, markerCoreMat)
-    group.add(gem)
-
-    const ring = new THREE.Mesh(markerRingGeom, markerRingMat)
-    ring.rotation.x = Math.PI / 2
-    group.add(ring)
-
-    const beam = new THREE.Mesh(markerBeamGeom, markerBeamMat)
-    beam.position.y = -2.2
-    group.add(beam)
-
-    const hitMesh = new THREE.Mesh(markerHitGeom, markerHitMat)
-    hitMesh.userData = { hotspotId: h.id }
-    group.add(hitMesh)
-
-    scene.add(group)
-    hotspots.push({ data: h, hitMesh, group, baseY: h.markerY })
-  }
-
-  // ===== 13. Continuous Elevation Function =====
-  const getGroundHeight = (x: number, z: number): number => {
-    if (z >= 38.6 && z <= 49.4) {
-      for (let i = 0; i < bridgeXs.length; i++) {
-        const halfW = bridgeWidths[i] / 2 + 0.2
-        if (Math.abs(x - bridgeXs[i]) <= halfW) {
-          const t = (49.4 - z) / 10.8
-          return Math.max(0, Math.sin(t * Math.PI) * 1.35) + 0.32
-        }
-      }
-    }
-
-    if (Math.abs(x) <= 24) {
-      if (z >= 14.0 && z <= 30.0) return 1.8
-      if (Math.abs(x) <= 6.2) {
-        if (z > 30.0 && z <= 33.8) return 1.8 * (1 - (z - 30.0) / 3.8)
-        if (z >= 10.2 && z < 14.0) return 1.8 * ((z - 10.2) / 3.8)
-      }
-    }
-
-    if (Math.abs(x) <= 11.0 && z <= -21.0 && z >= -31.0) {
-      const t = (-21.0 - z) / 10.0
-      return Math.min(5.4, Math.max(0, t * 5.4))
-    }
-
-    if (Math.abs(x) <= 8.0 && z >= -117.5 && z <= -109.0) {
-      const t = (z - -117.5) / 8.5
-      return Math.min(5.4, Math.max(0, t * 5.4))
-    }
-
-    const onTaiheDeck = z <= -31.0 && z >= -59.0 && Math.abs(x) <= 27.0
-    const onZhongheDeck = z <= -59.0 && z >= -85.0 && Math.abs(x) <= 16.0
-    const onBaoheDeck = z <= -85.0 && z >= -109.0 && Math.abs(x) <= 23.0
-    if (onTaiheDeck || onZhongheDeck || onBaoheDeck) return 5.4
-
-    return 0
-  }
-
-  addCollider(-31, -11.3, -31.2, -26.8, 4.8, '太和殿台基南西侧')
-  addCollider(11.3, 31, -31.2, -26.8, 4.8, '太和殿台基南东侧')
-  addCollider(-31.5, -27.2, -59.5, -27.0, 4.8, '太和殿台基西侧')
-  addCollider(27.2, 31.5, -59.5, -27.0, 4.8, '太和殿台基东侧')
-  addCollider(-27, -8.3, -112.5, -108.8, 4.8, '保和殿台基北西侧')
-  addCollider(8.3, 27, -112.5, -108.8, 4.8, '保和殿台基北东侧')
-
-  const zones: ZoneLabel[] = [
-    { id: 'meridian-south', name: '午门广场', minX: -50, maxX: 50, minZ: 79, maxZ: 105 },
-    { id: 'meridian-gate', name: '午门城洞', minX: -40, maxX: 40, minZ: 64, maxZ: 79 },
-    { id: 'golden-water', name: '内金水桥广场', minX: -70, maxX: 70, minZ: 34, maxZ: 64 },
-    { id: 'taihe-gate', name: '太和门', minX: -35, maxX: 35, minZ: 12, maxZ: 34 },
-    { id: 'taihe-square', name: '太和广场', minX: -60, maxX: 60, minZ: -21, maxZ: 12 },
-    { id: 'taihe-stairs', name: '太和殿丹陛御路', minX: -14, maxX: 14, minZ: -31, maxZ: -21 },
-    { id: 'taihe-hall', name: '太和殿三层汉白玉月台', minX: -30, maxX: 30, minZ: -61, maxZ: -31 },
-    { id: 'zhonghe-hall', name: '中和殿台基', minX: -20, maxX: 20, minZ: -86, maxZ: -61 },
-    { id: 'baohe-hall', name: '保和殿台基', minX: -26, maxX: 26, minZ: -112, maxZ: -86 }
-  ]
-
-  const getZoneName = (x: number, z: number): string => {
-    for (const zone of zones) {
-      if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) return zone.name
-    }
-    return '紫禁城外朝宫院'
-  }
-
-  const presets: CameraPreset[] = [
-    { id: 'aerial-overview', label: '鸟瞰全局', position: { x: 96, y: 74, z: 88 }, target: { x: 0, y: 8, z: -20 } },
-    { id: 'taihe-hero', label: '太和殿正面', position: { x: 26, y: 24, z: 2 }, target: { x: 0, y: 12, z: -46 } },
-    { id: 'meridian-lookback', label: '午门回望', position: { x: -34, y: 28, z: 12 }, target: { x: 0, y: 8, z: 68 } },
-    { id: 'axis-symmetry', label: '中轴俯瞰', position: { x: 0, y: 92, z: 112 }, target: { x: 0, y: 6, z: -38 } }
-  ]
-
-  // ===== 14. Physical Sky + IBL + Lighting Preset Switcher =====
+  // ===== 13. Physical Sky + IBL + Lighting Preset Switcher =====
   let lastLightingPreset: LightingPreset = 'noon'
+
   const applyLighting = (preset: LightingPreset) => {
     lastLightingPreset = preset
     const sample = envRig.applyPreset(preset)
@@ -1503,41 +1050,26 @@ export function createForbiddenCityScene(
       matDoors.emissiveIntensity = 0
     }
 
-    syncBakedVisibilityAndLighting()
+    bakedSession.sync()
   }
 
-  // ===== 15. Blender Cycles Dual-UV Baked GI Imperial Axis (TEXCOORD_0 PBR + TEXCOORD_1 LightMap) =====
-  let bakedHall: BakedHallResult | null = null
-  let isDisposed = false
-  const bakedState: BakedLightmapState = {
-    supported: true,
-    ready: false,
-    enabled: true,
-    intensity: 1.35,
-    label: 'Blender Cycles 2K 紫禁城中轴烘焙'
-  }
-  const bakedListeners = new Set<(state: BakedLightmapState) => void>()
-  const emitBakedState = () => {
-    const snap = { ...bakedState }
-    for (const fn of bakedListeners) fn(snap)
-  }
-
-  const getEffectiveLightMapIntensity = () => {
-    if (lastLightingPreset === 'sunset') return bakedState.intensity * 0.62
-    if (lastLightingPreset === 'morning') return bakedState.intensity * 0.88
-    return bakedState.intensity
-  }
-
-  const syncBakedVisibilityAndLighting = () => {
-    const active = Boolean(bakedHall && bakedState.enabled)
-    if (bakedHall) {
-      bakedHall.group.visible = active
-      bakedHall.setLightMapIntensity(getEffectiveLightMapIntensity())
-    }
-    proceduralAxisShell.visible = !active
-    // When Cycles GI Imperial Axis is active, gently soften flat ambient fill so baked shadows
-    // and warm crimson-gold terrace bounce read cleanly without blowing out Hanbaiyu marble!
-    if (active) {
+  // ===== 14. Blender Cycles Dual-UV Baked GI Imperial Axis =====
+  const bakedSession = createBakedLightmapSession({
+    label: 'Blender Cycles 2K 紫禁城中轴烘焙',
+    glbUrl: '/models/baked/palace-axis.glb',
+    lightMapUrl: '/models/baked/palace-axis-lightmap.webp',
+    initialIntensity: 1.35,
+    materialMap: createPalaceBakedMaterialMap(tracker),
+    mountTarget: proceduralRoot,
+    proceduralShell: proceduralAxisShell,
+    logTag: 'ForbiddenCityScene',
+    getEffectiveIntensity: (base) => {
+      if (lastLightingPreset === 'sunset') return base * 0.62
+      if (lastLightingPreset === 'morning') return base * 0.88
+      return base
+    },
+    onSyncActiveLighting: (active) => {
+      if (!active) return
       if (lastLightingPreset === 'sunset') {
         hemiLight.intensity = 0.26
         sunLight.intensity = 1.75
@@ -1548,148 +1080,28 @@ export function createForbiddenCityScene(
         hemiLight.intensity = 0.3
         sunLight.intensity = 1.62
       }
-    }
-  }
-
-  const bakedLightmapController: BakedLightmapController = {
-    getState: () => ({ ...bakedState }),
-    onChange: (listener) => {
-      bakedListeners.add(listener)
-      listener({ ...bakedState })
-      return () => {
-        bakedListeners.delete(listener)
-      }
     },
-    setEnabled: (enabled) => {
-      bakedState.enabled = enabled
-      applyLighting(lastLightingPreset)
-      syncBakedVisibilityAndLighting()
-      emitBakedState()
-    },
-    setIntensity: (intensity) => {
-      bakedState.intensity = intensity
-      bakedHall?.setLightMapIntensity(getEffectiveLightMapIntensity())
-      emitBakedState()
-    }
-  }
-
-  // Dedicated world-scale PBR textures matching Blender UVMap (1 UV = 4m, brick tiled 2x for fine courtyard masonry)
-  const bakedBrickPbr = track(createCourtyardBrickPbr(2, 2))
-  const bakedMarblePbr = track(createMarblePbr(1, 1))
-  const bakedWallPbr = track(createPalaceWallPbr(1, 1))
-
-  const bakedPromise = loadBakedLightmapHall({
-    glbUrl: '/models/baked/palace-axis.glb',
-    lightMapUrl: '/models/baked/palace-axis-lightmap.webp',
-    initialIntensity: getEffectiveLightMapIntensity(),
-    materialMap: {
-      Mat_PalaceCourtyard: {
-        color: 0xe6dfd4,
-        map: bakedBrickPbr.map,
-        normalMap: bakedBrickPbr.normalMap,
-        normalScale: 0.9,
-        roughnessMap: bakedBrickPbr.roughnessMap,
-        metalness: 0.02,
-        envMapIntensity: 0.28
-      },
-      Mat_ImperialPath: {
-        color: 0xcbc0ae,
-        map: bakedMarblePbr.map,
-        normalMap: bakedMarblePbr.normalMap,
-        normalScale: 0.65,
-        roughnessMap: bakedMarblePbr.roughnessMap,
-        metalness: 0.03,
-        envMapIntensity: 0.34
-      },
-      Mat_HanbaiyuMarble: {
-        color: 0xdcd4c6,
-        map: bakedMarblePbr.map,
-        normalMap: bakedMarblePbr.normalMap,
-        normalScale: 0.85,
-        roughnessMap: bakedMarblePbr.roughnessMap,
-        metalness: 0.03,
-        envMapIntensity: 0.38
-      },
-      Mat_HanbaiyuCarved: {
-        color: 0xd8cfc0,
-        normalMap: bakedMarblePbr.normalMap,
-        normalScale: 0.55,
-        roughness: 0.52,
-        metalness: 0.04,
-        envMapIntensity: 0.42
-      },
-      Mat_CrimsonBastion: {
-        color: 0xe8dad4,
-        map: bakedWallPbr.map,
-        normalMap: bakedWallPbr.normalMap,
-        normalScale: 0.85,
-        roughnessMap: bakedWallPbr.roughnessMap,
-        metalness: 0.02,
-        envMapIntensity: 0.28
-      }
-    }
+    onReapplyLighting: () => applyLighting(lastLightingPreset)
   })
-    .then((res) => {
-      if (isDisposed) {
-        res.dispose()
-        return
-      }
-      bakedHall = res
-      proceduralRoot.add(res.group)
-      bakedState.ready = true
-      syncBakedVisibilityAndLighting()
-      emitBakedState()
-    })
-    .catch((err) => {
-      console.warn('[ForbiddenCityScene] Baked Cycles imperial axis unavailable, using procedural fallback:', err)
-      bakedState.ready = false
-      bakedState.enabled = false
-      emitBakedState()
-    })
 
-  // ===== 16. Optional Whole-Scene External GLB Override + Manifest Auto-Load =====
-  const loadCustomGlb = async (url: string): Promise<boolean> => {
-    if (!url || !url.trim()) return false
-    const loader = new GLTFLoader()
-    try {
-      const gltf = await loader.loadAsync(url.trim())
-      while (customModelContainer.children.length > 0) {
-        customModelContainer.remove(customModelContainer.children[0])
-      }
-      const root = gltf.scene
-      const box = new THREE.Box3().setFromObject(root)
-      const size = box.getSize(new THREE.Vector3())
-      const maxDim = Math.max(size.x, size.y, size.z, 1)
-      root.scale.setScalar(140 / maxDim)
-      box.setFromObject(root)
-      const center = box.getCenter(new THREE.Vector3())
-      root.position.set(-center.x, -box.min.y, -center.z - 20)
-      customModelContainer.add(root)
-      proceduralRoot.visible = false
-      return true
-    } catch (err) {
-      console.warn('[VirtualTour] Failed to load custom GLB, keeping procedural Forbidden City:', err)
-      proceduralRoot.visible = true
-      return false
-    }
-  }
+  // ===== 15. Optional External GLB Override + Manifest Auto-Load =====
+  const loadCustomGlb = createCustomGlbLoader({
+    customContainer: customModelContainer,
+    proceduralRoot,
+    targetSpan: 140,
+    offsetZ: -20,
+    logLabel: 'Forbidden City'
+  })
 
-  // Automatically mount any enabled GLB slots from `/models/manifest.json` (zero 404 errors)
   const manifestPromise = slotManager.loadFromManifest('PALACE_MUSEUM')
-  const whenReady = Promise.allSettled([bakedPromise, manifestPromise]).then(() => undefined)
+  const whenReady = Promise.allSettled([bakedSession.readyPromise, manifestPromise]).then(() => undefined)
 
-  // ===== 16. Per-frame Ambient Animations (Water Ripples + Hotspots) =====
+  // ===== 16. Per-frame Ambient Animations =====
   const update = (delta: number, elapsed: number) => {
-    for (let i = 0; i < hotspots.length; i++) {
-      const h = hotspots[i]
-      h.group.position.y = h.baseY + Math.sin(elapsed * 2.1 + i * 0.9) * 0.42
-      h.group.children[0].rotation.y = elapsed * 1.1 + i
-    }
-    // Seamless animated rippling water normal scroll & drifting clouds
+    animateHotspotMarkers(hotspots, elapsed, 2.1, 0.42, 0.9, 1.1)
     envRig.update(elapsed)
     waterNormalTex.offset.x = (waterNormalTex.offset.x + delta * 0.045) % 1
     waterNormalTex.offset.y = (waterNormalTex.offset.y + delta * 0.022) % 1
-    // Subtle organic breathing on palace lantern halos
     const pulse = 1 + Math.sin(elapsed * 2.4) * 0.08
     for (let i = 0; i < lanternHaloSprites.length; i++) {
       lanternHaloSprites[i].scale.set(3.2 * pulse, 3.2 * pulse, 1)
@@ -1697,30 +1109,26 @@ export function createForbiddenCityScene(
   }
 
   const dispose = () => {
-    isDisposed = true
-    bakedListeners.clear()
-    bakedHall?.dispose()
-    bakedHall = null
+    bakedSession.dispose()
     slotManager.dispose()
     envRig.dispose()
-    for (const d of disposables) {
-      d.dispose()
-    }
+    tracker.disposeAll()
   }
 
   return {
     scene,
-    worldBounds: { minX: -78, maxX: 78, minZ: -120, maxZ: 96 },
-    spawnPoint: { x: 0, z: 6, yaw: 0, pitch: 0.06 },
+    meta: PALACE_META,
+    worldBounds: PALACE_WORLD_BOUNDS,
+    spawnPoint: PALACE_SPAWN_POINT,
     colliders,
-    presets,
+    presets: PALACE_PRESETS,
     hotspots,
-    zones,
+    zones: PALACE_ZONES,
     slotController: slotManager,
-    bakedLightmap: bakedLightmapController,
+    bakedLightmap: bakedSession.controller,
     whenReady,
-    getGroundHeight,
-    getZoneName,
+    getGroundHeight: getPalaceGroundHeight,
+    getZoneName: getPalaceZoneName,
     applyLighting,
     loadCustomGlb,
     loadCustomHdri: (url: string) => envRig.loadCustomHdri(url),

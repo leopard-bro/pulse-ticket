@@ -104,21 +104,8 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
   <div
     class="fixed top-28 xl:top-16 right-3 z-30 w-[332px] sm:w-[372px] max-h-[calc(100vh-8rem)] xl:max-h-[calc(100vh-5rem)] flex flex-col bg-slate-950/95 backdrop-blur-xl border border-amber-200/35 rounded-2xl shadow-2xl overflow-hidden"
   >
-    <!-- Hidden Native File Inputs -->
-    <input
-      ref="glbInputRef"
-      type="file"
-      accept=".glb,.gltf"
-      class="hidden"
-      @change="handleGlbFileChange"
-    />
-    <input
-      ref="hdrInputRef"
-      type="file"
-      accept=".hdr"
-      class="hidden"
-      @change="handleHdriFileChange"
-    />
+    <input ref="glbInputRef" type="file" accept=".glb,.gltf" class="hidden" @change="handleGlbFileChange" />
+    <input ref="hdrInputRef" type="file" accept=".hdr" class="hidden" @change="handleHdriFileChange" />
 
     <!-- Header -->
     <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-white/[0.03]">
@@ -141,10 +128,7 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
     </div>
 
     <!-- Blender Cycles GI Baked Lightmap Control Card -->
-    <div
-      v-if="props.bakedLightmap?.supported"
-      class="px-4 py-3 border-b border-white/10 bg-amber-950/35 space-y-2"
-    >
+    <div v-if="props.bakedLightmap?.supported" class="px-4 py-3 border-b border-white/10 bg-amber-950/35 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 min-w-0">
           <Layers class="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -290,11 +274,8 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
           </button>
         </div>
 
-        <!-- Live Transform Fine-Tuning Sliders when GLB is Active -->
-        <div
-          v-if="slot.status === 'glb'"
-          class="mt-3 pt-2.5 border-t border-white/10 space-y-2 text-[10px] text-slate-300"
-        >
+        <!-- Live Transform Fine-Tuning Sliders -->
+        <div v-if="slot.status === 'glb'" class="mt-3 pt-2.5 border-t border-white/10 space-y-2 text-[10px] text-slate-300">
           <div class="flex items-center justify-between text-amber-200/90 font-medium">
             <span class="inline-flex items-center gap-1">
               <Sliders class="w-3 h-3" />
@@ -361,7 +342,7 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
       </div>
     </div>
 
-    <!-- Collapsible Developer Mode Footer (hidden by default for regular tourists) -->
+    <!-- Collapsible Developer Mode Footer -->
     <div class="border-t border-white/10 bg-black/30">
       <button
         type="button"

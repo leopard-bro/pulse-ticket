@@ -1,258 +1,68 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import type { VirtualTourHotspotVO } from '@/types/api'
-import type {
-  BakedLightmapController,
-  BakedLightmapState,
-  CameraPreset,
-  ColliderBox,
-  HotspotRuntime,
-  LightingPreset,
-  SceneBuildContext,
-  VirtualSceneHandle,
-  ZoneLabel
-} from '../types'
-import {
-  createBronzePatinaPbr,
-  createContactShadowTexture,
-  createExcavationSoilPbr,
-  createHammeredGoldPbr,
-  createMuseumSignTexture,
-  createMuseumTerrazzoPbr,
-  createSandstoneFacadePbr,
-  createSoftGlowTexture,
-  createVolumetricBeamMaterial,
-  createWaterNormalTexture
-} from '../textures'
+import type { VirtualTourHotspotVO } from '@/types/virtualTour'
+import type { ColliderBox, LightingPreset, SceneBuildContext, VirtualSceneHandle } from '../types'
 import { EnvironmentRig } from '../environment'
 import { ModelSlotManager } from '../modelSlots'
-import { loadBakedLightmapHall, type BakedHallResult } from '../bakedLightmap'
+import { createBakedLightmapSession } from '../shared/bakedController'
+import { createCustomGlbLoader } from '../shared/customGlb'
+import { DisposableTracker } from '../shared/disposables'
+import { animateHotspotMarkers, buildHotspotMarkers } from '../shared/hotspots'
+import { createVolumetricBeamMaterial } from '../textures/core'
+import { createMuseumSignTexture } from '../textures/sanxingdui'
+import {
+  getSanxingduiGroundHeight,
+  getSanxingduiZoneName,
+  SANXINGDUI_HOTSPOT_THEME,
+  SANXINGDUI_META,
+  SANXINGDUI_PRESETS,
+  SANXINGDUI_SPAWN_POINT,
+  SANXINGDUI_WORLD_BOUNDS,
+  SANXINGDUI_ZONES
+} from './config'
+import { createSanxingduiBakedMaterialMap, createSanxingduiMaterials } from './materials'
 
 /**
  * High-Fidelity 3D Sanxingdui Museum & Ancient Shu Bronze Civilization Scene (三星堆博物馆):
- * - Studio+Sky Hybrid GPU PMREM IBL reflections for authentic oxidized bronze, hammered gold & obsidian terrazzo
- * - 512x512 Procedural PBR Normal/Roughness maps + Animated Mirror Reflecting Pools
- * - Cinematic Fresnel Volumetric Tyndall Light Shafts (丁达尔光束) + Drifting Museum Dust Motes + Contact AO Shadows
- * - Every Hero Relic registered as a zero-Blender auto-aligned `.glb` replacement slot (Draco-enabled!)
+ * - Studio+Sky Hybrid GPU PMREM IBL reflections for oxidized bronze, hammered gold & obsidian terrazzo
+ * - Procedural PBR Normal/Roughness maps + Animated Mirror Reflecting Pools + Volumetric Tyndall Shafts
+ * - Every Hero Relic registered as an auto-aligned `.glb` replacement slot (Draco-enabled)
  */
 export function createSanxingduiScene(
   hotspotData: VirtualTourHotspotVO[],
   context?: SceneBuildContext
 ): VirtualSceneHandle {
   const scene = new THREE.Scene()
-  const disposables: Array<{ dispose: () => void }> = []
-  const track = <T extends { dispose: () => void }>(obj: T): T => {
-    disposables.push(obj)
-    return obj
-  }
+  const tracker = new DisposableTracker()
+  const track = <T extends { dispose: () => void }>(obj: T): T => tracker.track(obj)
 
   // ===== 1. Physical Sky + Museum Gallery Hybrid IBL + GLB Slot Manager =====
   const envRig = new EnvironmentRig(scene, context?.renderer ?? null, 'museum-hybrid')
   const slotManager = new ModelSlotManager()
 
-  // ===== 2. Full 512x512 Procedural PBR Material Library =====
-  const patinaPbr = track(createBronzePatinaPbr(3, 3))
-  const goldPbr = track(createHammeredGoldPbr(2, 2))
-  const sandstonePbr = track(createSandstoneFacadePbr(6, 3))
-  const terrazzoPbr = track(createMuseumTerrazzoPbr(20, 20))
-  const soilPbr = track(createExcavationSoilPbr(6, 2))
-  const waterNormalTex = track(createWaterNormalTexture(10, 6))
-  const contactShadowTex = track(createContactShadowTexture())
-  const glowSpriteTex = track(createSoftGlowTexture())
-
-  const matBronzePatina = track(
-    new THREE.MeshStandardMaterial({
-      map: patinaPbr.map,
-      normalMap: patinaPbr.normalMap,
-      normalScale: new THREE.Vector2(1.25, 1.25),
-      roughnessMap: patinaPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.78,
-      envMapIntensity: 1.55
-    })
-  )
-  const matAntiqueBronze = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x52442e,
-      normalMap: patinaPbr.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.32,
-      metalness: 0.84,
-      envMapIntensity: 1.65
-    })
-  )
-  const matDarkBronzeTrim = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x2a231c,
-      roughness: 0.34,
-      metalness: 0.8,
-      envMapIntensity: 1.35
-    })
-  )
-  const matGoldRelic = track(
-    new THREE.MeshStandardMaterial({
-      map: goldPbr.map,
-      normalMap: goldPbr.normalMap,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughnessMap: goldPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.94,
-      emissive: new THREE.Color(0x523604),
-      emissiveIntensity: 0.22,
-      envMapIntensity: 1.85
-    })
-  )
-  const matSandstone = track(
-    new THREE.MeshStandardMaterial({
-      map: sandstonePbr.map,
-      normalMap: sandstonePbr.normalMap,
-      normalScale: new THREE.Vector2(1.05, 1.05),
-      roughnessMap: sandstonePbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.04,
-      envMapIntensity: 0.5
-    })
-  )
-  const matTerrazzo = track(
-    new THREE.MeshStandardMaterial({
-      map: terrazzoPbr.map,
-      normalMap: terrazzoPbr.normalMap,
-      normalScale: new THREE.Vector2(0.6, 0.6),
-      roughnessMap: terrazzoPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.24,
-      envMapIntensity: 1.35
-    })
-  )
-  const matObsidian = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x161b23,
-      roughness: 0.22,
-      metalness: 0.26,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 1.3
-    })
-  )
-  const matPlazaStone = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xc2b9a9,
-      normalMap: sandstonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.82,
-      metalness: 0.02,
-      envMapIntensity: 0.45
-    })
-  )
-  const matGlass = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xa6e4ea,
-      roughness: 0.05,
-      metalness: 0.06,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      transparent: true,
-      opacity: 0.22,
-      envMapIntensity: 1.75,
-      side: THREE.DoubleSide
-    })
-  )
-  const matSkylightGlass = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xb2e4ea,
-      roughness: 0.08,
-      metalness: 0.08,
-      clearcoat: 0.8,
-      transparent: true,
-      opacity: 0.16,
-      envMapIntensity: 1.4,
-      side: THREE.DoubleSide
-    })
-  )
-  const matWater = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x185157,
-      normalMap: waterNormalTex,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.06,
-      metalness: 0.2,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 2.1
-    })
-  )
-  const matSoil = track(
-    new THREE.MeshStandardMaterial({
-      map: soilPbr.map,
-      normalMap: soilPbr.normalMap,
-      normalScale: new THREE.Vector2(1.2, 1.2),
-      roughnessMap: soilPbr.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.0,
-      envMapIntensity: 0.28
-    })
-  )
-  const matTimber = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x7b5638,
-      normalMap: sandstonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughness: 0.72,
-      metalness: 0.04,
-      envMapIntensity: 0.55
-    })
-  )
-  const matIvory = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xeae0c8,
-      roughness: 0.45,
-      metalness: 0.05,
-      envMapIntensity: 0.75
-    })
-  )
-  const matJade = track(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x52a88b,
-      roughness: 0.18,
-      metalness: 0.1,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.12,
-      envMapIntensity: 1.35
-    })
-  )
-  const matGrass = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x456141,
-      roughness: 0.94,
-      envMapIntensity: 0.25
-    })
-  )
-  const matBamboo = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x356438,
-      roughness: 0.78,
-      envMapIntensity: 0.4
-    })
-  )
-  const matAccentGlow = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xffe08a,
-      emissive: new THREE.Color(0xf0a62e),
-      emissiveIntensity: 1.1,
-      roughness: 0.2,
-      metalness: 0.3
-    })
-  )
-  const matContactShadow = track(
-    new THREE.MeshBasicMaterial({
-      map: contactShadowTex,
-      transparent: true,
-      opacity: 0.52,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1
-    })
-  )
+  // ===== 2. Procedural PBR Material Library =====
+  const {
+    waterNormalTex,
+    glowSpriteTex,
+    matBronzePatina,
+    matAntiqueBronze,
+    matDarkBronzeTrim,
+    matGoldRelic,
+    matSandstone,
+    matTerrazzo,
+    matObsidian,
+    matPlazaStone,
+    matGlass,
+    matSkylightGlass,
+    matWater,
+    matSoil,
+    matTimber,
+    matIvory,
+    matJade,
+    matGrass,
+    matBamboo,
+    matAccentGlow,
+    matContactShadow
+  } = createSanxingduiMaterials(tracker)
 
   const proceduralRoot = new THREE.Group()
   proceduralRoot.name = 'SanxingduiProceduralRoot'
@@ -1029,106 +839,11 @@ export function createSanxingduiScene(
   }
 
   // ===== 13. Interactive 3D Landmark Hotspots =====
-  const hotspots: HotspotRuntime[] = []
-  const markerOuterGeom = track(new THREE.OctahedronGeometry(0.82, 0))
-  const markerRingGeom = track(new THREE.TorusGeometry(1.3, 0.08, 10, 28))
-  const markerBeamGeom = track(new THREE.CylinderGeometry(0.06, 0.14, 2.8, 10))
-  const markerHitGeom = track(new THREE.SphereGeometry(2.1, 10, 8))
+  const hotspots = buildHotspotMarkers(scene, hotspotData, tracker, SANXINGDUI_HOTSPOT_THEME)
 
-  const markerCoreMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x62e8c8,
-      emissive: new THREE.Color(0x1f9c85),
-      emissiveIntensity: 0.95,
-      roughness: 0.18,
-      metalness: 0.65
-    })
-  )
-  const markerRingMat = track(
-    new THREE.MeshBasicMaterial({
-      color: 0xf7d57a,
-      transparent: true,
-      opacity: 0.85
-    })
-  )
-  const markerBeamMat = track(
-    new THREE.MeshBasicMaterial({
-      color: 0x52d6b6,
-      transparent: true,
-      opacity: 0.24
-    })
-  )
-  const markerHitMat = track(
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false
-    })
-  )
+  // ===== 14. Physical Sky + Hybrid Gallery IBL Lighting Switcher =====
+  let lastLightingPreset: LightingPreset = 'noon'
 
-  for (const h of hotspotData) {
-    const group = new THREE.Group()
-    group.position.set(h.markerX, h.markerY, h.markerZ)
-
-    const gem = new THREE.Mesh(markerOuterGeom, markerCoreMat)
-    group.add(gem)
-
-    const ring = new THREE.Mesh(markerRingGeom, markerRingMat)
-    ring.rotation.x = Math.PI / 2
-    group.add(ring)
-
-    const beam = new THREE.Mesh(markerBeamGeom, markerBeamMat)
-    beam.position.y = -2.0
-    group.add(beam)
-
-    const hitMesh = new THREE.Mesh(markerHitGeom, markerHitMat)
-    hitMesh.userData = { hotspotId: h.id }
-    group.add(hitMesh)
-
-    scene.add(group)
-    hotspots.push({ data: h, hitMesh, group, baseY: h.markerY })
-  }
-
-  // ===== 14. Terrain Elevation, Zones & Presets =====
-  const getGroundHeight = (x: number, z: number): number => {
-    if (Math.abs(x) <= 13 && z <= -26 && z >= -40) return 2.4
-    if (Math.abs(x) <= 7.2 && z < -22 && z > -26) {
-      const t = (-22 - z) / 4.0
-      return 1.2 + Math.min(1.2, Math.max(0, t * 1.2))
-    }
-    if (Math.abs(x) <= 40 && z <= 38 && z >= -42) return 1.2
-    if (Math.abs(x) <= 7.2 && z < -42 && z >= -54) return 1.2
-    if (Math.abs(x) <= 9.2 && z > 38 && z <= 44) {
-      const t = (44 - z) / 6.0
-      return Math.min(1.2, Math.max(0, t * 1.2))
-    }
-    return 0
-  }
-
-  const zones: ZoneLabel[] = [
-    { id: 'plaza', name: '堆列三星迎宾广场', minX: -60, maxX: 60, minZ: 40, maxZ: 78 },
-    { id: 'atrium', name: '一号青铜神树中庭', minX: -15, maxX: 15, minZ: -16, maxZ: 34 },
-    { id: 'west-gallery', name: '西展厅 · 青铜大立人', minX: -40, maxX: -15, minZ: -25, maxZ: 22 },
-    { id: 'east-gallery', name: '东展厅 · 青铜纵目面具', minX: 15, maxX: 40, minZ: -25, maxZ: 22 },
-    { id: 'treasure-dais', name: '黄金面具与金杖珍宝台', minX: -16, maxX: 16, minZ: -41, maxZ: -22 },
-    { id: 'pits', name: '古蜀祭祀坑观测栈道', minX: -25, maxX: 25, minZ: -80, maxZ: -41 }
-  ]
-
-  const getZoneName = (x: number, z: number): string => {
-    for (const zDef of zones) {
-      if (x >= zDef.minX && x <= zDef.maxX && z >= zDef.minZ && z <= zDef.maxZ) return zDef.name
-    }
-    return '三星堆博物馆园区'
-  }
-
-  const presets: CameraPreset[] = [
-    { id: 'museum-aerial', label: '馆区鸟瞰', position: { x: 68, y: 58, z: 76 }, target: { x: 0, y: 5, z: -8 } },
-    { id: 'sacred-tree-atrium', label: '神树中庭', position: { x: 13, y: 10.2, z: 18 }, target: { x: 0, y: 7.4, z: 0 } },
-    { id: 'bronze-relics', label: '纵目与立人', position: { x: 0, y: 10.8, z: 22 }, target: { x: 0, y: 5.5, z: -14 } },
-    { id: 'excavation-pits', label: '祭祀坑遗址', position: { x: 0, y: 9.2, z: -47 }, target: { x: 0, y: 0.4, z: -66 } }
-  ]
-
-  // ===== 15. Physical Sky + Hybrid Gallery IBL Lighting Switcher =====
   const applyLighting = (preset: LightingPreset) => {
     lastLightingPreset = preset
     const sample = envRig.applyPreset(preset)
@@ -1151,7 +866,6 @@ export function createSanxingduiScene(
       dustMat.opacity = 0.38
       matAccentGlow.emissiveIntensity = 0.95
     } else if (preset === 'sunset') {
-      // Dramatic Ancient Shu twilight museum with radiant gold/jade Tyndall shafts
       sunLight.intensity = 1.45
       hemiLight.color.setHex(0x8ea4cc)
       hemiLight.groundColor.setHex(0x362e29)
@@ -1181,35 +895,21 @@ export function createSanxingduiScene(
       matAccentGlow.emissiveIntensity = 0.85
     }
 
-    syncBakedVisibilityAndLighting()
+    bakedSession.sync()
   }
 
-  // ===== 16. Blender Cycles Dual-UV Baked GI Hall Integration (TEXCOORD_0 PBR + TEXCOORD_1 LightMap) =====
-  let bakedHall: BakedHallResult | null = null
-  let isDisposed = false
-  let lastLightingPreset: LightingPreset = 'noon'
-  const bakedState: BakedLightmapState = {
-    supported: true,
-    ready: false,
-    enabled: true,
-    intensity: 2.6,
-    label: 'Blender Cycles 2K 光照烘焙展厅'
-  }
-  const bakedListeners = new Set<(state: BakedLightmapState) => void>()
-  const emitBakedState = () => {
-    const snap = { ...bakedState }
-    for (const fn of bakedListeners) fn(snap)
-  }
-
-  const syncBakedVisibilityAndLighting = () => {
-    const active = Boolean(bakedHall && bakedState.enabled)
-    if (bakedHall) {
-      bakedHall.group.visible = active
-      bakedHall.setLightMapIntensity(bakedState.intensity)
-    }
-    proceduralHallShell.visible = !active
-    // When Cycles Baked GI Hall is active, tone down flat interior real-time fill so baked shadows & wall washes shine!
-    if (active) {
+  // ===== 15. Blender Cycles Dual-UV Baked GI Hall Integration =====
+  const bakedSession = createBakedLightmapSession({
+    label: 'Blender Cycles 2K 光照烘焙展厅',
+    glbUrl: '/models/baked/sanxingdui-hall.glb',
+    lightMapUrl: '/models/baked/sanxingdui-hall-lightmap.webp',
+    initialIntensity: 2.6,
+    materialMap: createSanxingduiBakedMaterialMap(tracker),
+    mountTarget: proceduralRoot,
+    proceduralShell: proceduralHallShell,
+    logTag: 'SanxingduiScene',
+    onSyncActiveLighting: (active) => {
+      if (!active) return
       if (lastLightingPreset === 'sunset') {
         hemiLight.intensity = 0.22
         sunLight.intensity = 0.95
@@ -1225,168 +925,33 @@ export function createSanxingduiScene(
         eastSpot.intensity = 16
         treasureSpot.intensity = 18
       }
-    }
-  }
-
-  const bakedLightmapController: BakedLightmapController = {
-    getState: () => ({ ...bakedState }),
-    onChange: (listener) => {
-      bakedListeners.add(listener)
-      listener({ ...bakedState })
-      return () => {
-        bakedListeners.delete(listener)
-      }
     },
-    setEnabled: (enabled) => {
-      bakedState.enabled = enabled
-      applyLighting(lastLightingPreset)
-      syncBakedVisibilityAndLighting()
-      emitBakedState()
-    },
-    setIntensity: (intensity) => {
-      bakedState.intensity = intensity
-      bakedHall?.setLightMapIntensity(intensity)
-      emitBakedState()
-    }
-  }
-
-  // Dedicated 1:1 world-scale PBR maps matching Blender UVMap (1 UV = 4m)
-  const bakedTerrazzoPbr = track(createMuseumTerrazzoPbr(1, 1))
-  const bakedSandstonePbr = track(createSandstoneFacadePbr(1, 1))
-  const bakedBronzePbr = track(createBronzePatinaPbr(1, 1))
-  const bakedGoldPbr = track(createHammeredGoldPbr(1, 1))
-
-  const bakedPromise = loadBakedLightmapHall({
-    glbUrl: '/models/baked/sanxingdui-hall.glb',
-    lightMapUrl: '/models/baked/sanxingdui-hall-lightmap.webp',
-    initialIntensity: bakedState.intensity,
-    materialMap: {
-      Mat_TerrazzoFloor: {
-        map: bakedTerrazzoPbr.map,
-        normalMap: bakedTerrazzoPbr.normalMap,
-        normalScale: 0.55,
-        roughnessMap: bakedTerrazzoPbr.roughnessMap,
-        metalness: 0.2,
-        clearcoat: 0.35,
-        clearcoatRoughness: 0.22,
-        envMapIntensity: 1.05
-      },
-      Mat_SandstoneWall: {
-        map: bakedSandstonePbr.map,
-        normalMap: bakedSandstonePbr.normalMap,
-        normalScale: 0.95,
-        roughnessMap: bakedSandstonePbr.roughnessMap,
-        metalness: 0.03,
-        envMapIntensity: 0.35
-      },
-      Mat_ObsidianStone: {
-        color: 0x222936,
-        normalMap: bakedTerrazzoPbr.normalMap,
-        normalScale: 0.28,
-        roughness: 0.28,
-        metalness: 0.22,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.2,
-        envMapIntensity: 0.95
-      },
-      Mat_BronzeArch: {
-        map: bakedBronzePbr.map,
-        normalMap: bakedBronzePbr.normalMap,
-        normalScale: 1.1,
-        roughnessMap: bakedBronzePbr.roughnessMap,
-        metalness: 0.72,
-        envMapIntensity: 1.25
-      },
-      Mat_BrushedGold: {
-        map: bakedGoldPbr.map,
-        normalMap: bakedGoldPbr.normalMap,
-        normalScale: 0.55,
-        roughnessMap: bakedGoldPbr.roughnessMap,
-        metalness: 0.9,
-        envMapIntensity: 1.55
-      },
-      Mat_EmissiveCove: {
-        color: 0xffe4a8,
-        emissive: 0xffb347,
-        emissiveIntensity: 1.55,
-        roughness: 0.25,
-        skipLightMap: true
-      },
-      Mat_JadeCove: {
-        color: 0x8ef5e0,
-        emissive: 0x3ad8b8,
-        emissiveIntensity: 1.45,
-        roughness: 0.25,
-        skipLightMap: true
-      }
-    }
+    onReapplyLighting: () => applyLighting(lastLightingPreset)
   })
-    .then((res) => {
-      if (isDisposed) {
-        res.dispose()
-        return
-      }
-      bakedHall = res
-      proceduralRoot.add(res.group)
-      bakedState.ready = true
-      syncBakedVisibilityAndLighting()
-      emitBakedState()
-    })
-    .catch((err) => {
-      console.warn('[SanxingduiScene] Baked Cycles hall unavailable, using procedural fallback:', err)
-      bakedState.ready = false
-      bakedState.enabled = false
-      emitBakedState()
-    })
 
-  // ===== 17. Whole-Scene Optional GLB Override + Manifest Auto-Load =====
-  const loadCustomGlb = async (url: string): Promise<boolean> => {
-    if (!url || !url.trim()) return false
-    const loader = new GLTFLoader()
-    try {
-      const gltf = await loader.loadAsync(url.trim())
-      while (customModelContainer.children.length > 0) {
-        customModelContainer.remove(customModelContainer.children[0])
-      }
-      const root = gltf.scene
-      const box = new THREE.Box3().setFromObject(root)
-      const size = box.getSize(new THREE.Vector3())
-      const maxDim = Math.max(size.x, size.y, size.z, 1)
-      root.scale.setScalar(110 / maxDim)
-      box.setFromObject(root)
-      const center = box.getCenter(new THREE.Vector3())
-      root.position.set(-center.x, -box.min.y, -center.z)
-      customModelContainer.add(root)
-      proceduralRoot.visible = false
-      return true
-    } catch (err) {
-      console.warn('[VirtualTour] Failed to load custom Sanxingdui GLB, using procedural scene:', err)
-      proceduralRoot.visible = true
-      return false
-    }
-  }
+  // ===== 16. Whole-Scene Optional GLB Override + Manifest Auto-Load =====
+  const loadCustomGlb = createCustomGlbLoader({
+    customContainer: customModelContainer,
+    proceduralRoot,
+    targetSpan: 110,
+    logLabel: 'Sanxingdui'
+  })
 
   const manifestPromise = slotManager.loadFromManifest('SANXINGDUI_MUSEUM')
-  const whenReady = Promise.allSettled([bakedPromise, manifestPromise]).then(() => undefined)
+  const whenReady = Promise.allSettled([bakedSession.readyPromise, manifestPromise]).then(() => undefined)
 
   // ===== 17. Per-frame Ambient Animations =====
   const update = (delta: number, elapsed: number) => {
-    for (let i = 0; i < hotspots.length; i++) {
-      const h = hotspots[i]
-      h.group.position.y = h.baseY + Math.sin(elapsed * 2.2 + i * 1.1) * 0.36
-      h.group.children[0].rotation.y = elapsed * 1.15 + i
-    }
+    animateHotspotMarkers(hotspots, elapsed, 2.2, 0.36, 1.1, 1.15)
     sunWheel.rotation.z = elapsed * 0.25
     crownSun.rotation.y = elapsed * 0.9
     for (let i = 0; i < solarBirds.length; i++) {
       solarBirds[i].position.y += Math.sin(elapsed * 2.5 + i) * 0.0012
     }
-    // Seamless water normal ripples & drifting sky clouds
     envRig.update(elapsed)
     waterNormalTex.offset.x = (waterNormalTex.offset.x + delta * 0.032) % 1
     waterNormalTex.offset.y = (waterNormalTex.offset.y - delta * 0.02) % 1
 
-    // Gentle upward float on golden museum dust motes
     const posAttr = dustGeom.getAttribute('position') as THREE.BufferAttribute
     for (let i = 0; i < dustCount; i++) {
       posAttr.setY(i, dustBaseY[i] + Math.sin(elapsed * 0.55 + i * 0.7) * 0.45)
@@ -1395,30 +960,26 @@ export function createSanxingduiScene(
   }
 
   const dispose = () => {
-    isDisposed = true
-    bakedListeners.clear()
-    bakedHall?.dispose()
-    bakedHall = null
+    bakedSession.dispose()
     slotManager.dispose()
     envRig.dispose()
-    for (const d of disposables) {
-      d.dispose()
-    }
+    tracker.disposeAll()
   }
 
   return {
     scene,
-    worldBounds: { minX: -62, maxX: 62, minZ: -80, maxZ: 74 },
-    spawnPoint: { x: 0, z: 24, yaw: 0, pitch: 0.1 },
+    meta: SANXINGDUI_META,
+    worldBounds: SANXINGDUI_WORLD_BOUNDS,
+    spawnPoint: SANXINGDUI_SPAWN_POINT,
     colliders,
-    presets,
+    presets: SANXINGDUI_PRESETS,
     hotspots,
-    zones,
+    zones: SANXINGDUI_ZONES,
     slotController: slotManager,
-    bakedLightmap: bakedLightmapController,
+    bakedLightmap: bakedSession.controller,
     whenReady,
-    getGroundHeight,
-    getZoneName,
+    getGroundHeight: getSanxingduiGroundHeight,
+    getZoneName: getSanxingduiZoneName,
     applyLighting,
     loadCustomGlb,
     loadCustomHdri: (url: string) => envRig.loadCustomHdri(url),

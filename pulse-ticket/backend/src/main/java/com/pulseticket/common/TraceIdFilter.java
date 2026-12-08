@@ -1,5 +1,6 @@
 package com.pulseticket.common;
 
+import com.pulseticket.common.security.AuthContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +35,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
         try {
             filterChain.doFilter(request, response);
         } finally {
+            AuthContext.clear();
             MDC.remove(TRACE_ID_KEY);
         }
     }

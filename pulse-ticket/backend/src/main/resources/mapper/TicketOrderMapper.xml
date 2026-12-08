@@ -123,6 +123,12 @@
         SELECT COUNT(1) FROM t_ticket_order WHERE status = #{status}
     </select>
 
+    <select id="countGroupedByStatus" resultType="com.pulseticket.domain.vo.StatusCountRow">
+        SELECT status, COUNT(1) AS total
+        FROM t_ticket_order
+        GROUP BY status
+    </select>
+
     <select id="countPaidOrCheckedInByUserAndSpot" resultType="int">
         SELECT COUNT(1)
         FROM t_ticket_order

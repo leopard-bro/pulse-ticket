@@ -2,6 +2,7 @@ package com.pulseticket.service;
 
 import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
+import com.pulseticket.common.TransactionCommitHelper;
 import com.pulseticket.domain.dto.BatchScheduleSlotsRequest;
 import com.pulseticket.domain.dto.SaveSpotRequest;
 import com.pulseticket.domain.dto.UpdateSpotPassPoolRequest;
@@ -12,6 +13,7 @@ import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.enums.OrderStatus;
 import com.pulseticket.domain.vo.DashboardOverviewVO;
 import com.pulseticket.domain.vo.SpotDetailVO;
+import com.pulseticket.domain.vo.StatusCountRow;
 import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
 import com.pulseticket.infrastructure.mq.ReliableMqProducer;
@@ -27,6 +29,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -55,7 +58,7 @@ public class AdminOpsService {
         if (spots.isEmpty()) {
             return List.of();
         }
-        java.util.Map<Long, TicketSlot> poolMap = spotService.loadOrProvisionDigitalPassMap(spots);
+        Map<Long, TicketSlot> poolMap = spotService.loadOrProvisionDigitalPassMap(spots);
         LocalDateTime now = LocalDateTime.now();
         return spots.stream()
                 .map(s -> {
@@ -105,21 +108,33 @@ public class AdminOpsService {
                 ? req.getSaleStartTime()
                 : LocalDateTime.now().minusMinutes(5));
         pool.setSaleStatus(req.getSaleStatus() != null ? req.getSaleStatus() : 1);
-        ticketSlotMapper.updatePassPool(pool);
+        int updated = ticketSlotMapper.updatePassPool(pool);
+        if (updated == 0) {
+            throw new BizException(ErrorCode.CONFLICT, "票池正在被并发更新，请刷新后重试");
+        }
 
-        // Keep scenic spot base_price consistent and refresh multi-level & Redis stock caches
+        // Keep scenic spot base_price consistent and refresh multi-level & Redis stock caches after commit
         spot.setBasePrice(req.getPrice());
         scenicSpotMapper.update(spot);
-        spotCacheService.evictSpot(spotId);
-        seckillService.evictSlotMetaCache(pool.getId());
-        seckillService.warmupSlot(pool.getId());
+        Long poolId = pool.getId();
+        TransactionCommitHelper.afterCommit(() -> {
+            spotCacheService.evictSpot(spotId);
+            seckillService.evictSlotMetaCache(poolId);
+            seckillService.warmupSlot(poolId);
+        });
 
         return SpotDetailVO.builder()
                 .id(spot.getId())
                 .code(spot.getCode())
                 .name(spot.getName())
                 .city(spot.getCity())
+                .address(spot.getAddress())
+                .coverUrl(spot.getCoverUrl())
+                .summary(spot.getSummary())
+                .openHours(spot.getOpenHours())
+                .closedDays(spot.getClosedDays())
                 .basePrice(pool.getPrice())
+                .refundDeadlineHours(spot.getRefundDeadlineHours())
                 .status(spot.getStatus())
                 .virtualTourEnabled(VirtualTourService.isSceneReady(spot.getCode()))
                 .passSlotId(pool.getId())
@@ -147,7 +162,8 @@ public class AdminOpsService {
                 .status(req.getStatus() == null ? 1 : req.getStatus())
                 .build();
         scenicSpotMapper.insert(spot);
-        spotCacheService.registerSpotId(spot.getId());
+        Long newSpotId = spot.getId();
+        TransactionCommitHelper.afterCommit(() -> spotCacheService.registerSpotId(newSpotId));
         return spot;
     }
 
@@ -169,11 +185,14 @@ public class AdminOpsService {
         existing.setStatus(req.getStatus() == null ? 1 : req.getStatus());
 
         scenicSpotMapper.update(existing);
-        // Evict multi-level cache so updates take effect immediately
-        spotCacheService.evictSpot(spotId);
-        if (Integer.valueOf(1).equals(existing.getStatus())) {
-            spotCacheService.registerSpotId(spotId);
-        }
+        boolean active = Integer.valueOf(1).equals(existing.getStatus());
+        // Evict multi-level cache strictly after DB commit so updates never race with rollback
+        TransactionCommitHelper.afterCommit(() -> {
+            spotCacheService.evictSpot(spotId);
+            if (active) {
+                spotCacheService.registerSpotId(spotId);
+            }
+        });
         return existing;
     }
 
@@ -221,10 +240,13 @@ public class AdminOpsService {
             }
         }
 
-        if (Boolean.TRUE.equals(req.getAutoWarmup())) {
-            for (TicketSlot slot : created) {
-                seckillService.warmupSlot(slot.getId());
-            }
+        if (Boolean.TRUE.equals(req.getAutoWarmup()) && !created.isEmpty()) {
+            List<Long> slotIds = created.stream().map(TicketSlot::getId).toList();
+            TransactionCommitHelper.afterCommit(() -> {
+                for (Long sid : slotIds) {
+                    seckillService.warmupSlot(sid);
+                }
+            });
         }
         log.info("Batch scheduled {} slots for spotId={} ({} to {})",
                 created.size(), spot.getId(), req.getStartDate(), req.getEndDate());
@@ -294,18 +316,35 @@ public class AdminOpsService {
     }
 
     public DashboardOverviewVO getDashboardOverview() {
+        Map<Integer, Long> orderCounts = toStatusCountMap(ticketOrderMapper.countGroupedByStatus());
+        long totalOrders = orderCounts.values().stream().mapToLong(Long::longValue).sum();
+        Map<Integer, Long> outboxCounts = toStatusCountMap(localMessageMapper.countGroupedByStatus());
+
         return DashboardOverviewVO.builder()
                 .activeSpotCount(scenicSpotMapper.selectAllActiveIds().size())
-                .totalOrders(ticketOrderMapper.countTotalOrders())
-                .unpaidOrders(ticketOrderMapper.countOrdersByStatus(OrderStatus.UNPAID.getCode()))
-                .paidOrders(ticketOrderMapper.countOrdersByStatus(OrderStatus.PAID.getCode()))
-                .checkedInOrders(ticketOrderMapper.countOrdersByStatus(OrderStatus.CHECKED_IN.getCode()))
-                .refundedOrders(ticketOrderMapper.countOrdersByStatus(OrderStatus.REFUNDED.getCode()))
-                .closedOrders(ticketOrderMapper.countOrdersByStatus(OrderStatus.CLOSED_TIMEOUT.getCode()))
-                .outboxPending(localMessageMapper.countByStatus(LocalMessage.STATUS_PENDING))
-                .outboxConfirmed(localMessageMapper.countByStatus(LocalMessage.STATUS_CONFIRMED))
-                .outboxFailed(localMessageMapper.countByStatus(LocalMessage.STATUS_FAILED))
+                .totalOrders(totalOrders)
+                .unpaidOrders(orderCounts.getOrDefault(OrderStatus.UNPAID.getCode(), 0L))
+                .paidOrders(orderCounts.getOrDefault(OrderStatus.PAID.getCode(), 0L))
+                .checkedInOrders(orderCounts.getOrDefault(OrderStatus.CHECKED_IN.getCode(), 0L))
+                .refundedOrders(orderCounts.getOrDefault(OrderStatus.REFUNDED.getCode(), 0L))
+                .closedOrders(orderCounts.getOrDefault(OrderStatus.CLOSED_TIMEOUT.getCode(), 0L))
+                .outboxPending(outboxCounts.getOrDefault(LocalMessage.STATUS_PENDING, 0L))
+                .outboxConfirmed(outboxCounts.getOrDefault(LocalMessage.STATUS_CONFIRMED, 0L))
+                .outboxFailed(outboxCounts.getOrDefault(LocalMessage.STATUS_FAILED, 0L))
                 .build();
+    }
+
+    private Map<Integer, Long> toStatusCountMap(List<StatusCountRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return Map.of();
+        }
+        return rows.stream()
+                .filter(r -> r.getStatus() != null)
+                .collect(Collectors.toMap(
+                        StatusCountRow::getStatus,
+                        r -> r.getTotal() == null ? 0L : r.getTotal(),
+                        Long::sum
+                ));
     }
 
     private Set<Integer> parseClosedWeekdays(String closedDays) {

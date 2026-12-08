@@ -1,6 +1,7 @@
 package com.pulseticket.task;
 
 import com.pulseticket.domain.entity.LocalMessage;
+import com.pulseticket.infrastructure.cache.DistributedLockProvider;
 import com.pulseticket.infrastructure.mq.ReliableMqProducer;
 import com.pulseticket.mapper.LocalMessageMapper;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,9 @@ class OutboxCompensateSchedulerTest {
 
     @Mock
     private ReliableMqProducer reliableMqProducer;
+
+    @Mock
+    private DistributedLockProvider distributedLockProvider;
 
     @InjectMocks
     private OutboxCompensateScheduler scheduler;
@@ -63,5 +67,25 @@ class OutboxCompensateSchedulerTest {
         // Exhausted message moves to STATUS_FAILED without republishing
         verify(localMessageMapper).markFailed(eq("OC-1002"), eq(OutboxCompensateScheduler.MAX_RETRIES), anyString());
         verify(reliableMqProducer, never()).republish(exhausted);
+    }
+
+    @Test
+    void shouldSkipScheduledTickWhenDistributedLockIsHeldElsewhere() {
+        DistributedLockProvider.LockHandle unacquired = new DistributedLockProvider.LockHandle() {
+            @Override
+            public boolean isAcquired() {
+                return false;
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        when(distributedLockProvider.tryLock(eq("lock:outbox:compensate"), eq(0L), eq(14000L)))
+                .thenReturn(unacquired);
+
+        scheduler.scheduledCompensate();
+
+        verify(localMessageMapper, never()).selectPendingForRetry(any(), anyInt());
     }
 }

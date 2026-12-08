@@ -70,6 +70,19 @@
         WHERE spot_id = #{spotId} AND status = 1 AND parent_id = 0 AND rating &gt; 0
     </select>
 
+    <select id="selectStatsBySpotIds" resultType="com.pulseticket.domain.vo.SpotCommentStatsRow">
+        SELECT spot_id,
+               COUNT(1) AS comment_count,
+               AVG(CASE WHEN parent_id = 0 AND rating &gt; 0 THEN rating * 1.0 ELSE NULL END) AS avg_rating
+        FROM t_spot_comment
+        WHERE status = 1
+          AND spot_id IN
+        <foreach collection="spotIds" item="sid" open="(" separator="," close=")">
+            #{sid}
+        </foreach>
+        GROUP BY spot_id
+    </select>
+
     <update id="softDelete">
         UPDATE t_spot_comment SET status = 0 WHERE id = #{id} AND status = 1
     </update>

@@ -18,15 +18,23 @@ public enum OrderStatus {
         this.label = label;
     }
 
+    public static OrderStatus of(Integer code) {
+        if (code == null) {
+            return null;
+        }
+        for (OrderStatus s : values()) {
+            if (s.code == code) {
+                return s;
+            }
+        }
+        return null;
+    }
+
     public static String labelOf(Integer code) {
         if (code == null) {
             return "未知";
         }
-        for (OrderStatus s : values()) {
-            if (s.code == code) {
-                return s.label;
-            }
-        }
-        return "状态" + code;
+        OrderStatus status = of(code);
+        return status != null ? status.label : "状态" + code;
     }
 }

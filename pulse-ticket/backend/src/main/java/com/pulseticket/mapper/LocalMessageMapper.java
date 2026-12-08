@@ -1,6 +1,7 @@
 package com.pulseticket.mapper;
 
 import com.pulseticket.domain.entity.LocalMessage;
+import com.pulseticket.domain.vo.StatusCountRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -32,4 +33,6 @@ public interface LocalMessageMapper {
     int resetForManualRetry(@Param("msgId") String msgId, @Param("now") LocalDateTime now);
 
     long countByStatus(@Param("status") int status);
+
+    List<StatusCountRow> countGroupedByStatus();
 }

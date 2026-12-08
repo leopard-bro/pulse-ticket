@@ -58,10 +58,7 @@ public class OrderCreateConsumer {
                 TicketOrder existing = ticketOrderMapper.selectByOrderNo(event.getOrderNo());
                 if (existing != null) {
                     log.info("Idempotent duplicate delivery ignored for orderNo={}", event.getOrderNo());
-                    String status = Integer.valueOf(OrderStatus.PAID.getCode()).equals(existing.getStatus())
-                            ? "PAID"
-                            : "UNPAID";
-                    seckillStockGate.saveSeckillResult(event.getOrderNo(), status);
+                    handleAlreadyExists(event, existing);
                     return OrderCreateProcessor.CreateOutcome.ALREADY_EXISTS;
                 }
                 handleOutcome(event, OrderCreateProcessor.CreateOutcome.DUPLICATE_ACTIVE_BOOKING);
@@ -78,31 +75,44 @@ public class OrderCreateConsumer {
     private void handleOutcome(OrderCreateEvent event, OrderCreateProcessor.CreateOutcome outcome) {
         switch (outcome) {
             case CREATED -> {
-                seckillStockGate.saveSeckillResult(event.getOrderNo(), "UNPAID");
-                reliableMqProducer.publishOrderCloseDelay(OrderCloseEvent.builder()
-                        .orderNo(event.getOrderNo())
-                        .slotId(event.getSlotId())
-                        .idCardHash(event.getIdCardHash())
-                        .build());
+                seckillStockGate.saveSeckillResult(event.getOrderNo(), event.getUserId(), "UNPAID");
                 log.info("Order created asynchronously: orderNo={}, slotId={}",
                         event.getOrderNo(), event.getSlotId());
             }
             case CREATED_PAID -> {
-                seckillStockGate.saveSeckillResult(event.getOrderNo(), "PAID");
+                seckillStockGate.saveSeckillResult(event.getOrderNo(), event.getUserId(), "PAID");
                 log.info("Free reservation issued asynchronously without cashier: orderNo={}, slotId={}",
                         event.getOrderNo(), event.getSlotId());
             }
             case ALREADY_EXISTS -> {
                 TicketOrder existing = ticketOrderMapper.selectByOrderNo(event.getOrderNo());
-                String status = existing != null && Integer.valueOf(OrderStatus.PAID.getCode()).equals(existing.getStatus())
-                        ? "PAID"
-                        : "UNPAID";
-                seckillStockGate.saveSeckillResult(event.getOrderNo(), status);
+                handleAlreadyExists(event, existing);
             }
-            case STOCK_EXHAUSTED, DUPLICATE_ACTIVE_BOOKING -> {
-                seckillStockGate.rollback(event.getSlotId(), event.getIdCardHash(), event.getOrderNo());
-                seckillStockGate.saveSeckillResult(event.getOrderNo(), "FAILED");
+            case STOCK_EXHAUSTED -> {
+                seckillStockGate.rollback(event.getSlotId(), event.getIdCardHash(), event.getOrderNo(), true);
+                seckillStockGate.saveSeckillResult(event.getOrderNo(), event.getUserId(), "FAILED");
             }
+            case DUPLICATE_ACTIVE_BOOKING -> {
+                // Restore stock only (releaseUser = false) so the existing active buyer stays guarded in Redis.
+                seckillStockGate.rollback(event.getSlotId(), event.getIdCardHash(), event.getOrderNo(), false);
+                seckillStockGate.saveSeckillResult(event.getOrderNo(), event.getUserId(), "FAILED");
+            }
+        }
+    }
+
+    private void handleAlreadyExists(OrderCreateEvent event, TicketOrder existing) {
+        String status = existing != null
+                ? OrderStatus.of(existing.getStatus()).name()
+                : "UNPAID";
+        seckillStockGate.saveSeckillResult(event.getOrderNo(), event.getUserId(), status);
+        // Self-healing safety net: ensure UNPAID order has a delay-close Outbox record
+        if (existing != null && Integer.valueOf(OrderStatus.UNPAID.getCode()).equals(existing.getStatus())) {
+            reliableMqProducer.publishOrderCloseDelay(OrderCloseEvent.builder()
+                    .orderNo(event.getOrderNo())
+                    .slotId(event.getSlotId())
+                    .idCardHash(event.getIdCardHash())
+                    .userId(event.getUserId())
+                    .build());
         }
     }
 }

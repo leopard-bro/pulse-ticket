@@ -1,6 +1,7 @@
 package com.pulseticket.mapper;
 
 import com.pulseticket.domain.entity.TicketOrder;
+import com.pulseticket.domain.vo.StatusCountRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -45,6 +46,8 @@ public interface TicketOrderMapper {
     long countTotalOrders();
 
     long countOrdersByStatus(@Param("status") int status);
+
+    List<StatusCountRow> countGroupedByStatus();
 
     int countPaidOrCheckedInByUserAndSpot(@Param("userId") Long userId, @Param("spotId") Long spotId);
 }

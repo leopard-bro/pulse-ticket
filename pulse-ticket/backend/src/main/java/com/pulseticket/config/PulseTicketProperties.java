@@ -31,6 +31,7 @@ public class PulseTicketProperties {
     public static class Security {
         private String idCardSalt = "PulseTicket-IdCard-Hash-Salt-v1";
         private String paymentCallbackSecret = "PulseTicket-MockPay-HMAC-Secret-v1";
+        private boolean trustForwardedHeaders = false;
     }
 
     @Data

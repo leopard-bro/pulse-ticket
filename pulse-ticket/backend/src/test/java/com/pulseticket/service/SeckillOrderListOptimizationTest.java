@@ -9,6 +9,8 @@ import com.pulseticket.domain.entity.TicketOrder;
 import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.vo.OrderVO;
 import com.pulseticket.domain.vo.PageResultVO;
+import com.pulseticket.infrastructure.cache.DistributedLockProvider;
+import com.pulseticket.infrastructure.cache.LocalDistributedLockProvider;
 import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
 import com.pulseticket.infrastructure.mq.ReliableMqProducer;
@@ -44,6 +46,8 @@ class SeckillOrderListOptimizationTest {
     @Mock
     private VisitorService visitorService;
     @Mock
+    private SpotService spotService;
+    @Mock
     private UserMapper userMapper;
     @Mock
     private TicketSlotMapper ticketSlotMapper;
@@ -65,8 +69,10 @@ class SeckillOrderListOptimizationTest {
     @BeforeEach
     void setUp() {
         PulseTicketProperties props = new PulseTicketProperties();
+        DistributedLockProvider lockProvider = new LocalDistributedLockProvider();
         seckillService = new SeckillService(
                 visitorService,
+                spotService,
                 userMapper,
                 new IdCardCryptoUtil(props),
                 ticketSlotMapper,
@@ -74,6 +80,7 @@ class SeckillOrderListOptimizationTest {
                 scenicSpotMapper,
                 seckillStockGate,
                 spotCacheService,
+                lockProvider,
                 snowflakeIdGenerator,
                 reliableMqProducer,
                 props,

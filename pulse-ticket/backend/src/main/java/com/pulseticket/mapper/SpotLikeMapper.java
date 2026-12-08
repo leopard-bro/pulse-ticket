@@ -12,6 +12,8 @@ public interface SpotLikeMapper {
 
     int deleteBySpotAndUser(@Param("spotId") Long spotId, @Param("userId") Long userId);
 
+    int countBySpotAndUser(@Param("spotId") Long spotId, @Param("userId") Long userId);
+
     List<Long> selectUserIdsBySpotId(@Param("spotId") Long spotId);
 
     long countBySpotId(@Param("spotId") Long spotId);

@@ -2,6 +2,9 @@ package com.pulseticket.infrastructure.mq;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.pulseticket.common.TransactionCommitHelper;
 import com.pulseticket.config.RabbitMqConfig;
 import com.pulseticket.domain.entity.LocalMessage;
 import com.pulseticket.mapper.LocalMessageMapper;
@@ -13,6 +16,7 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Slf4j
@@ -24,6 +28,16 @@ public class ReliableMqProducer {
     private final LocalMessageMapper localMessageMapper;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Tracks recently returned (unroutable) message IDs so ConfirmCallback(ack=true)
+     * never falsely marks an unroutable message as STATUS_CONFIRMED.
+     * In RabbitMQ, Basic.Return is always delivered BEFORE Basic.Ack on the publisher channel.
+     */
+    private final Cache<String, String> unroutableMsgIds = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(Duration.ofMinutes(5))
+            .build();
+
     @PostConstruct
     public void configureCallbacks() {
         rabbitTemplate.setConfirmCallback((correlationData, ack, cause) -> {
@@ -31,6 +45,11 @@ public class ReliableMqProducer {
                 return;
             }
             String msgId = correlationData.getId();
+            String returnReason = unroutableMsgIds.asMap().remove(msgId);
+            if (returnReason != null) {
+                log.error("Skipping confirm for unroutable msgId={}: {}", msgId, returnReason);
+                return;
+            }
             if (ack) {
                 localMessageMapper.markConfirmed(msgId);
                 log.debug("RabbitMQ broker confirmed msgId={}", msgId);
@@ -39,10 +58,17 @@ public class ReliableMqProducer {
             }
         });
 
-        rabbitTemplate.setReturnsCallback(returned -> log.error(
-                "RabbitMQ message unroutable: exchange={}, routingKey={}, replyCode={}, replyText={}",
-                returned.getExchange(), returned.getRoutingKey(),
-                returned.getReplyCode(), returned.getReplyText()));
+        rabbitTemplate.setReturnsCallback(returned -> {
+            String msgId = returned.getMessage() != null && returned.getMessage().getMessageProperties() != null
+                    ? returned.getMessage().getMessageProperties().getMessageId()
+                    : null;
+            String reason = "Unroutable(" + returned.getReplyCode() + ":" + returned.getReplyText()
+                    + ") exchange=" + returned.getExchange() + ", routingKey=" + returned.getRoutingKey();
+            if (msgId != null && !msgId.isBlank()) {
+                unroutableMsgIds.put(msgId, reason);
+            }
+            log.error("RabbitMQ message unroutable: msgId={}, {}", msgId, reason);
+        });
     }
 
     public LocalMessage publishOrderCreate(OrderCreateEvent event) {
@@ -59,7 +85,7 @@ public class ReliableMqProducer {
                 .errorReason("")
                 .build();
         localMessageMapper.insert(msg);
-        dispatch(msg, event);
+        TransactionCommitHelper.afterCommit(() -> dispatch(msg, event));
         return msg;
     }
 
@@ -81,7 +107,7 @@ public class ReliableMqProducer {
                 .errorReason("")
                 .build();
         localMessageMapper.insert(msg);
-        dispatch(msg, event);
+        TransactionCommitHelper.afterCommit(() -> dispatch(msg, event));
         return msg;
     }
 

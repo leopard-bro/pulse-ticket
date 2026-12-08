@@ -1,6 +1,7 @@
 logging:
   level:
     com.pulseticket: DEBUG
+    com.pulseticket.mapper: INFO
     org.mybatis: INFO
 
 springdoc:

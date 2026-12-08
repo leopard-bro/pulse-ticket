@@ -1,6 +1,7 @@
 package com.pulseticket.controller;
 
 import com.pulseticket.common.ApiResult;
+import com.pulseticket.common.RateLimit;
 import com.pulseticket.common.security.AuthContext;
 import com.pulseticket.common.security.AuthUser;
 import com.pulseticket.common.security.RequireRole;
@@ -25,12 +26,14 @@ public class AuthController {
     private final AuthService authService;
 
     @Operation(summary = "游客账号注册（支持同步绑定实名出行人）")
+    @RateLimit(scope = "auth-register", limit = 15, windowSeconds = 60)
     @PostMapping("/register")
     public ApiResult<AuthTokenVO> register(@Valid @RequestBody RegisterRequest request) {
         return ApiResult.ok(authService.register(request));
     }
 
     @Operation(summary = "账号密码登录签发 JWT")
+    @RateLimit(scope = "auth-login", limit = 30, windowSeconds = 60)
     @PostMapping("/login")
     public ApiResult<AuthTokenVO> login(@Valid @RequestBody LoginRequest request) {
         return ApiResult.ok(authService.login(request));

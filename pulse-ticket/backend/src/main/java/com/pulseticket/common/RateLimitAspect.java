@@ -2,6 +2,7 @@ package com.pulseticket.common;
 
 import com.pulseticket.common.security.AuthContext;
 import com.pulseticket.common.security.AuthUser;
+import com.pulseticket.config.PulseTicketProperties;
 import com.pulseticket.infrastructure.cache.RateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class RateLimitAspect {
 
     private final RateLimiter rateLimiter;
+    private final PulseTicketProperties properties;
 
     @Around("@annotation(rateLimit)")
     public Object enforce(ProceedingJoinPoint joinPoint, RateLimit rateLimit) throws Throwable {
@@ -37,9 +39,11 @@ public class RateLimitAspect {
         }
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             HttpServletRequest request = attrs.getRequest();
-            String forwarded = request.getHeader("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                return "ip:" + forwarded.split(",")[0].trim();
+            if (properties.getSecurity().isTrustForwardedHeaders()) {
+                String forwarded = request.getHeader("X-Forwarded-For");
+                if (forwarded != null && !forwarded.isBlank()) {
+                    return "ip:" + forwarded.split(",")[0].trim();
+                }
             }
             return "ip:" + request.getRemoteAddr();
         }

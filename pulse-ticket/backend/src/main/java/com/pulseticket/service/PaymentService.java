@@ -4,12 +4,12 @@ import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
 import com.pulseticket.common.PaymentSignatureUtil;
 import com.pulseticket.common.SnowflakeIdGenerator;
+import com.pulseticket.common.TransactionCommitHelper;
 import com.pulseticket.domain.dto.CreatePaymentRequest;
 import com.pulseticket.domain.dto.MockPayNotifyRequest;
 import com.pulseticket.domain.entity.*;
 import com.pulseticket.domain.enums.OrderStatus;
 import com.pulseticket.domain.enums.PayStatus;
-import com.pulseticket.domain.enums.TicketStatus;
 import com.pulseticket.domain.enums.TimeSlot;
 import com.pulseticket.domain.vo.ETicketVO;
 import com.pulseticket.domain.vo.PaymentCashierVO;
@@ -31,8 +31,6 @@ public class PaymentService {
     private final TicketOrderMapper ticketOrderMapper;
     private final TicketSlotMapper ticketSlotMapper;
     private final ScenicSpotMapper scenicSpotMapper;
-    private final VisitorMapper visitorMapper;
-    private final UserMapper userMapper;
     private final PaymentRecordMapper paymentRecordMapper;
     private final ETicketMapper eTicketMapper;
     private final ETicketService eTicketService;
@@ -117,7 +115,24 @@ public class PaymentService {
             throw new BizException(ErrorCode.BAD_REQUEST, "模拟回调状态非 SUCCESS");
         }
 
+        TicketOrder existingOrder = ticketOrderMapper.selectByOrderNo(req.getOrderNo());
+        if (existingOrder == null) {
+            throw new BizException(ErrorCode.ORDER_NOT_FOUND);
+        }
+        if (Integer.valueOf(OrderStatus.PAID.getCode()).equals(existingOrder.getStatus())) {
+            ETicket existing = eTicketMapper.selectByOrderNo(req.getOrderNo());
+            if (existing != null) {
+                return eTicketService.toVO(existing, scenicSpotMapper.selectById(existing.getSpotId()));
+            }
+        }
+
         LocalDateTime now = LocalDateTime.now();
+        if (Integer.valueOf(OrderStatus.UNPAID.getCode()).equals(existingOrder.getStatus())
+                && existingOrder.getExpireAt() != null
+                && now.isAfter(existingOrder.getExpireAt())) {
+            throw new BizException(ErrorCode.ORDER_STATE_INVALID, "订单已超过支付截止时间，无法出票（资金将原路退回）");
+        }
+
         // CAS transition: UNPAID (0) -> PAID (1). Fails safely if DLX timeout-close won the race.
         int orderUpdated = ticketOrderMapper.casMarkPaid(req.getOrderNo(), now);
         if (orderUpdated == 0) {
@@ -135,45 +150,19 @@ public class PaymentService {
         paymentRecordMapper.casMarkSuccess(req.getPayNo(), req.getThirdPartyTradeNo(), callbackSummary, now);
 
         TicketOrder order = ticketOrderMapper.selectByOrderNo(req.getOrderNo());
-        TicketSlot slot = ticketSlotMapper.selectById(order.getSlotId());
         ScenicSpot spot = scenicSpotMapper.selectById(order.getSpotId());
-        String holderBadge;
-        if (slot != null && Integer.valueOf(TimeSlot.DIGITAL_PASS.getCode()).equals(slot.getTimeSlot())) {
-            User account = userMapper.selectById(order.getUserId());
-            holderBadge = account != null ? "@" + account.getUsername() : "";
-        } else {
-            Visitor visitor = visitorMapper.selectByIdAndUserId(order.getVisitorId(), order.getUserId());
-            if (visitor != null) {
-                holderBadge = visitor.getIdCardMasked();
-            } else {
-                User account = userMapper.selectById(order.getUserId());
-                holderBadge = account != null ? "@" + account.getUsername() : "";
-            }
-        }
+        ETicket ticket = eTicketService.issueTicketForOrder(order);
 
-        String ticketCode = generateTicketCode();
-        ETicket ticket = ETicket.builder()
-                .ticketCode(ticketCode)
-                .orderNo(order.getOrderNo())
-                .userId(order.getUserId())
-                .spotId(order.getSpotId())
-                .slotId(order.getSlotId())
-                .visitorName(order.getVisitorName())
-                .idCardMasked(holderBadge)
-                .playDate(slot.getPlayDate())
-                .timeSlot(slot.getTimeSlot())
-                .ticketStatus(TicketStatus.UNUSED.getCode())
-                .build();
-        eTicketMapper.insert(ticket);
-
-        seckillStockGate.saveSeckillResult(order.getOrderNo(), "PAID");
+        TransactionCommitHelper.afterCommit(() ->
+                seckillStockGate.saveSeckillResult(order.getOrderNo(), order.getUserId(), "PAID"));
         log.info("Payment callback succeeded & e-ticket issued: orderNo={}, payNo={}, ticketCode={}",
-                order.getOrderNo(), req.getPayNo(), ticketCode);
+                order.getOrderNo(), req.getPayNo(), ticket.getTicketCode());
         return eTicketService.toVO(ticket, spot);
     }
 
     /**
-     * Cancels an UNPAID order or refunds a PAID (un-checked-in) order, restoring both DB and Redis stock.
+     * Cancels an UNPAID order or refunds a PAID (un-checked-in) order, restoring DB stock
+     * in-transaction and rolling back Redis stock strictly after commit.
      */
     @Transactional(rollbackFor = Exception.class)
     public void cancelOrRefund(Long userId, Long orderNo) {
@@ -189,8 +178,10 @@ public class PaymentService {
                 throw new BizException(ErrorCode.ORDER_STATE_INVALID, "订单状态已变更，请刷新后重试");
             }
             ticketSlotMapper.restoreStock(order.getSlotId());
-            seckillStockGate.rollback(order.getSlotId(), order.getIdCardHash(), orderNo);
-            seckillStockGate.saveSeckillResult(orderNo, "CLOSED_TIMEOUT");
+            TransactionCommitHelper.afterCommit(() -> {
+                seckillStockGate.rollback(order.getSlotId(), order.getIdCardHash(), orderNo, true);
+                seckillStockGate.saveSeckillResult(orderNo, userId, "CLOSED_TIMEOUT");
+            });
             log.info("User cancelled UNPAID orderNo={}, stock restored", orderNo);
             return;
         }
@@ -205,8 +196,10 @@ public class PaymentService {
             eTicketMapper.casVoidByOrderNo(orderNo);
             paymentRecordMapper.casMarkRefundedByOrderNo(orderNo, now);
             ticketSlotMapper.restoreStock(order.getSlotId());
-            seckillStockGate.rollback(order.getSlotId(), order.getIdCardHash(), orderNo);
-            seckillStockGate.saveSeckillResult(orderNo, "REFUNDED");
+            TransactionCommitHelper.afterCommit(() -> {
+                seckillStockGate.rollback(order.getSlotId(), order.getIdCardHash(), orderNo, true);
+                seckillStockGate.saveSeckillResult(orderNo, userId, "REFUNDED");
+            });
             log.info("User refunded PAID orderNo={}, e-ticket voided and stock restored", orderNo);
             return;
         }
@@ -232,9 +225,5 @@ public class PaymentService {
             throw new BizException(ErrorCode.ORDER_STATE_INVALID,
                     "已超过开场前 " + spot.getRefundDeadlineHours() + " 小时退票截止时间");
         }
-    }
-
-    private String generateTicketCode() {
-        return "PT" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase();
     }
 }

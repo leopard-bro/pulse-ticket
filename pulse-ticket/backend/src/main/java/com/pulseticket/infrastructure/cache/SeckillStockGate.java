@@ -18,11 +18,24 @@ public interface SeckillStockGate {
 
     int deduct(Long slotId, String idCardHash);
 
-    int rollback(Long slotId, String idCardHash, Long orderNo);
+    int rollback(Long slotId, String idCardHash, Long orderNo, boolean releaseUser);
+
+    default int rollback(Long slotId, String idCardHash, Long orderNo) {
+        return rollback(slotId, idCardHash, orderNo, true);
+    }
 
     Integer getRemainingStock(Long slotId);
 
-    void saveSeckillResult(Long orderNo, String status);
+    void saveSeckillResult(Long orderNo, Long userId, String status);
+
+    default void saveSeckillResult(Long orderNo, String status) {
+        saveSeckillResult(orderNo, null, status);
+    }
+
+    /**
+     * Returns the cached seckill result ONLY when it belongs to {@code userId}, preventing cross-user IDOR probing.
+     */
+    String getSeckillResultForUser(Long orderNo, Long userId);
 
     String getSeckillResult(Long orderNo);
 }

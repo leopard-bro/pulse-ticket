@@ -2,6 +2,7 @@ package com.pulseticket.service;
 
 import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
+import com.pulseticket.common.TransactionCommitHelper;
 import com.pulseticket.common.security.AuthUser;
 import com.pulseticket.domain.dto.CreateCommentRequest;
 import com.pulseticket.domain.entity.SpotComment;
@@ -9,6 +10,7 @@ import com.pulseticket.domain.entity.User;
 import com.pulseticket.domain.enums.UserRole;
 import com.pulseticket.domain.vo.CommentLikeToggleVO;
 import com.pulseticket.domain.vo.SpotCommentPageVO;
+import com.pulseticket.domain.vo.SpotCommentStatsRow;
 import com.pulseticket.domain.vo.SpotCommentVO;
 import com.pulseticket.domain.vo.SpotLikeToggleVO;
 import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
@@ -52,25 +54,56 @@ public class SpotInteractionService {
     }
 
     /**
-     * Atomically toggles a scenic spot like in Redis Lua (no spot-detail cache invalidation storm)
-     * and persists the relation to MySQL t_spot_like.
+     * Batch-loads interaction stats for a list of scenic spots (1 grouped SQL for comments/ratings
+     * instead of 2*N queries).
+     */
+    public Map<Long, SpotInteractionStats> getSpotStatsBatch(Collection<Long> spotIds, Long currentUserId) {
+        if (spotIds == null || spotIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, SpotCommentStatsRow> commentMap = spotCommentMapper.selectStatsBySpotIds(spotIds).stream()
+                .collect(Collectors.toMap(SpotCommentStatsRow::getSpotId, Function.identity(), (a, b) -> a));
+
+        Map<Long, SpotInteractionStats> result = new HashMap<>(spotIds.size());
+        for (Long spotId : spotIds) {
+            long likeCount = spotLikeStore.countLikes(spotId, () -> spotLikeMapper.selectUserIdsBySpotId(spotId));
+            boolean likedByMe = currentUserId != null
+                    && spotLikeStore.isLikedBy(spotId, currentUserId, () -> spotLikeMapper.selectUserIdsBySpotId(spotId));
+            SpotCommentStatsRow row = commentMap.get(spotId);
+            long commentCount = (row != null && row.getCommentCount() != null) ? row.getCommentCount() : 0L;
+            Double rawAvg = row != null ? row.getAvgRating() : null;
+            Double avgRating = rawAvg == null ? null : Math.round(rawAvg * 10.0) / 10.0;
+            result.put(spotId, new SpotInteractionStats(likeCount, likedByMe, commentCount, avgRating));
+        }
+        return result;
+    }
+
+    /**
+     * Persists the like toggle to MySQL inside the transaction first and synchronizes
+     * the Redis Set strictly after commit so DB rollbacks can never diverge Redis.
      */
     @Transactional(rollbackFor = Exception.class)
     public SpotLikeToggleVO toggleSpotLike(Long spotId, Long userId) {
         ensureSpotActive(spotId);
 
-        SpotLikeStore.ToggleResult toggle = spotLikeStore.toggleLike(
-                spotId, userId, () -> spotLikeMapper.selectUserIdsBySpotId(spotId));
-        if (toggle.liked()) {
-            spotLikeMapper.insertIgnore(spotId, userId);
-        } else {
+        boolean existed = spotLikeMapper.countBySpotAndUser(spotId, userId) > 0;
+        boolean likedNow;
+        if (existed) {
             spotLikeMapper.deleteBySpotAndUser(spotId, userId);
+            likedNow = false;
+        } else {
+            spotLikeMapper.insertIgnore(spotId, userId);
+            likedNow = true;
         }
+
+        long likeCount = spotLikeMapper.countBySpotId(spotId);
+        boolean finalLiked = likedNow;
+        TransactionCommitHelper.afterCommit(() -> spotLikeStore.syncLike(spotId, userId, finalLiked));
 
         return SpotLikeToggleVO.builder()
                 .spotId(spotId)
-                .liked(toggle.liked())
-                .likeCount(toggle.likeCount())
+                .liked(likedNow)
+                .likeCount(likeCount)
                 .build();
     }
 
@@ -125,9 +158,9 @@ public class SpotInteractionService {
             allCommentIds.add(r.getId());
         }
 
-        Map<Long, User> userMap = userIds.stream()
-                .map(userMapper::selectById)
-                .filter(Objects::nonNull)
+        Map<Long, User> userMap = userIds.isEmpty()
+                ? Map.of()
+                : userMapper.selectByIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
 
         Set<Long> likedIds = (currentUser == null || allCommentIds.isEmpty())

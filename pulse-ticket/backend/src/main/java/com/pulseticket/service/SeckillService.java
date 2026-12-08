@@ -17,6 +17,7 @@ import com.pulseticket.domain.enums.TimeSlot;
 import com.pulseticket.domain.vo.OrderVO;
 import com.pulseticket.domain.vo.PageResultVO;
 import com.pulseticket.domain.vo.SeckillResultVO;
+import com.pulseticket.infrastructure.cache.DistributedLockProvider;
 import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
 import com.pulseticket.infrastructure.mq.OrderCreateEvent;
@@ -27,17 +28,14 @@ import com.pulseticket.mapper.TicketSlotMapper;
 import com.pulseticket.mapper.UserMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -48,6 +46,7 @@ public class SeckillService {
     private static final Duration DEFAULT_SLOT_TTL = Duration.ofHours(48);
 
     private final VisitorService visitorService;
+    private final SpotService spotService;
     private final UserMapper userMapper;
     private final IdCardCryptoUtil idCardCryptoUtil;
     private final TicketSlotMapper ticketSlotMapper;
@@ -55,13 +54,14 @@ public class SeckillService {
     private final ScenicSpotMapper scenicSpotMapper;
     private final SeckillStockGate seckillStockGate;
     private final MultiLevelSpotCacheService spotCacheService;
+    private final DistributedLockProvider distributedLockProvider;
     private final SnowflakeIdGenerator snowflakeIdGenerator;
     private final ReliableMqProducer reliableMqProducer;
     private final PulseTicketProperties properties;
     private final Cache<Long, TicketSlot> slotMetaL1Cache;
-    private final ConcurrentHashMap<Long, Object> lazyWarmupLocks = new ConcurrentHashMap<>();
 
     public SeckillService(VisitorService visitorService,
+                          SpotService spotService,
                           UserMapper userMapper,
                           IdCardCryptoUtil idCardCryptoUtil,
                           TicketSlotMapper ticketSlotMapper,
@@ -69,11 +69,13 @@ public class SeckillService {
                           ScenicSpotMapper scenicSpotMapper,
                           SeckillStockGate seckillStockGate,
                           MultiLevelSpotCacheService spotCacheService,
+                          DistributedLockProvider distributedLockProvider,
                           SnowflakeIdGenerator snowflakeIdGenerator,
                           ReliableMqProducer reliableMqProducer,
                           PulseTicketProperties properties,
                           @Qualifier("slotMetaL1Cache") Cache<Long, TicketSlot> slotMetaL1Cache) {
         this.visitorService = visitorService;
+        this.spotService = spotService;
         this.userMapper = userMapper;
         this.idCardCryptoUtil = idCardCryptoUtil;
         this.ticketSlotMapper = ticketSlotMapper;
@@ -81,6 +83,7 @@ public class SeckillService {
         this.scenicSpotMapper = scenicSpotMapper;
         this.seckillStockGate = seckillStockGate;
         this.spotCacheService = spotCacheService;
+        this.distributedLockProvider = distributedLockProvider;
         this.snowflakeIdGenerator = snowflakeIdGenerator;
         this.reliableMqProducer = reliableMqProducer;
         this.properties = properties;
@@ -140,13 +143,13 @@ public class SeckillService {
             buyerIdentityHash = idCardCryptoUtil.hashAccountBuyer(userId);
         }
 
-        // Atomic Redis Lua pre-deduction + one-pass-per-account check (with transparent lazy warm-up)
+        // Atomic Redis Lua pre-deduction + one-pass-per-account check (with distributed lazy warm-up lock)
         int deductCode = seckillStockGate.deduct(slot.getId(), buyerIdentityHash);
         if (deductCode == SeckillStockGate.DEDUCT_NOT_WARMED_UP) {
-            Object lock = lazyWarmupLocks.computeIfAbsent(slot.getId(), ignored -> new Object());
-            synchronized (lock) {
+            try (DistributedLockProvider.LockHandle lock = distributedLockProvider.tryLock(
+                    "lock:seckill:warmup:" + slot.getId(), 3000L, 10000L)) {
                 deductCode = seckillStockGate.deduct(slot.getId(), buyerIdentityHash);
-                if (deductCode == SeckillStockGate.DEDUCT_NOT_WARMED_UP) {
+                if (deductCode == SeckillStockGate.DEDUCT_NOT_WARMED_UP && lock.isAcquired()) {
                     warmupSlot(slot.getId());
                     deductCode = seckillStockGate.deduct(slot.getId(), buyerIdentityHash);
                 }
@@ -176,12 +179,12 @@ public class SeckillService {
                 .build();
 
         try {
-            seckillStockGate.saveSeckillResult(orderNo, "QUEUING");
+            seckillStockGate.saveSeckillResult(orderNo, userId, "QUEUING");
             reliableMqProducer.publishOrderCreate(event);
         } catch (Exception ex) {
             // If Outbox persistence itself fails, immediately rollback Redis stock idempotently
-            seckillStockGate.rollback(slot.getId(), buyerIdentityHash, orderNo);
-            seckillStockGate.saveSeckillResult(orderNo, "FAILED");
+            seckillStockGate.rollback(slot.getId(), buyerIdentityHash, orderNo, true);
+            seckillStockGate.saveSeckillResult(orderNo, userId, "FAILED");
             throw new BizException(ErrorCode.INTERNAL_ERROR, "抢票排队提交失败，请重试");
         }
 
@@ -212,40 +215,25 @@ public class SeckillService {
         if (spot == null || !Integer.valueOf(1).equals(spot.getStatus())) {
             throw new BizException(ErrorCode.SPOT_NOT_FOUND);
         }
-        TicketSlot created = TicketSlot.builder()
-                .spotId(spot.getId())
-                .playDate(SpotService.DIGITAL_PASS_SENTINEL_DATE)
-                .timeSlot(TimeSlot.DIGITAL_PASS.getCode())
-                .saleStartTime(LocalDateTime.now().minusMinutes(5))
-                .totalStock(200)
-                .availableStock(200)
-                .price(spot.getBasePrice() != null ? spot.getBasePrice() : BigDecimal.ZERO)
-                .saleStatus(1)
-                .version(0)
-                .build();
-        try {
-            ticketSlotMapper.insert(created);
-        } catch (DuplicateKeyException dup) {
-            created = ticketSlotMapper.selectDigitalPassSlotBySpotId(spot.getId());
-        }
-        if (created == null) {
+        TicketSlot ensured = spotService.ensureDigitalPassSlot(spot);
+        if (ensured == null) {
             throw new BizException(ErrorCode.SLOT_NOT_FOUND);
         }
-        slotMetaL1Cache.put(created.getId(), created);
-        return created;
+        slotMetaL1Cache.put(ensured.getId(), ensured);
+        return ensured;
     }
 
     public SeckillResultVO getSeckillResult(Long userId, Long orderNo) {
-        String cached = seckillStockGate.getSeckillResult(orderNo);
         TicketOrder order = ticketOrderMapper.selectByOrderNoAndUserId(orderNo, userId);
         if (order != null) {
-            String statusName = OrderStatus.values()[Math.min(order.getStatus(), OrderStatus.values().length - 1)].name();
+            OrderStatus orderStatus = OrderStatus.of(order.getStatus());
             return SeckillResultVO.builder()
                     .orderNo(String.valueOf(orderNo))
-                    .status(statusName)
-                    .message(OrderStatus.labelOf(order.getStatus()))
+                    .status(orderStatus.name())
+                    .message(orderStatus.getLabel())
                     .build();
         }
+        String cached = seckillStockGate.getSeckillResultForUser(orderNo, userId);
         if (cached != null) {
             String msg = switch (cached) {
                 case "QUEUING" -> "排队建单中，请稍候";

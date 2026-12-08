@@ -1,6 +1,7 @@
 package com.pulseticket.task;
 
 import com.pulseticket.domain.entity.LocalMessage;
+import com.pulseticket.infrastructure.cache.DistributedLockProvider;
 import com.pulseticket.infrastructure.mq.ReliableMqProducer;
 import com.pulseticket.mapper.LocalMessageMapper;
 import lombok.RequiredArgsConstructor;
@@ -21,13 +22,21 @@ public class OutboxCompensateScheduler {
 
     public static final int MAX_RETRIES = 5;
     private static final int BATCH_SIZE = 50;
+    private static final String LOCK_KEY = "lock:outbox:compensate";
 
     private final LocalMessageMapper localMessageMapper;
     private final ReliableMqProducer reliableMqProducer;
+    private final DistributedLockProvider distributedLockProvider;
 
     @Scheduled(fixedDelay = 15000L, initialDelay = 15000L)
     public void scheduledCompensate() {
-        compensateOnce(LocalDateTime.now());
+        try (DistributedLockProvider.LockHandle lock = distributedLockProvider.tryLock(LOCK_KEY, 0L, 14000L)) {
+            if (!lock.isAcquired()) {
+                log.debug("Outbox compensator lock held by another instance; skipping this tick");
+                return;
+            }
+            compensateOnce(LocalDateTime.now());
+        }
     }
 
     public int compensateOnce(LocalDateTime now) {

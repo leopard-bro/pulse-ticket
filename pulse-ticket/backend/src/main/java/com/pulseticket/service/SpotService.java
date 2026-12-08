@@ -52,10 +52,18 @@ public class SpotService {
         }
 
         Map<Long, TicketSlot> passSlotMap = loadOrProvisionDigitalPassMap(spots);
+        List<Long> spotIds = spots.stream().map(ScenicSpot::getId).toList();
+        Map<Long, SpotInteractionService.SpotInteractionStats> statsMap =
+                spotInteractionService.getSpotStatsBatch(spotIds, currentUserId);
         LocalDateTime now = LocalDateTime.now();
 
         return spots.stream()
-                .map(s -> toSpotVO(s, currentUserId, isAdmin || validSpotIds.contains(s.getId()), passSlotMap.get(s.getId()), now))
+                .map(s -> toSpotVO(
+                        s,
+                        statsMap.getOrDefault(s.getId(), new SpotInteractionService.SpotInteractionStats(0L, false, 0L, null)),
+                        isAdmin || validSpotIds.contains(s.getId()),
+                        passSlotMap.get(s.getId()),
+                        now))
                 .toList();
     }
 
@@ -70,7 +78,9 @@ public class SpotService {
                     || eTicketMapper.selectLatestValidByUserAndSpot(currentUserId, spotId) != null;
         }
         TicketSlot passSlot = ensureDigitalPassSlot(spot);
-        return toSpotVO(spot, currentUserId, hasValidTicket, passSlot, LocalDateTime.now());
+        SpotInteractionService.SpotInteractionStats stats =
+                spotInteractionService.getSpotStats(spot.getId(), currentUserId);
+        return toSpotVO(spot, stats, hasValidTicket, passSlot, LocalDateTime.now());
     }
 
     public TicketSlot ensureDigitalPassSlot(ScenicSpot spot) {
@@ -133,9 +143,11 @@ public class SpotService {
                 .toList();
     }
 
-    private SpotDetailVO toSpotVO(ScenicSpot s, Long currentUserId, boolean hasValidTicket, TicketSlot passSlot, LocalDateTime now) {
-        SpotInteractionService.SpotInteractionStats stats =
-                spotInteractionService.getSpotStats(s.getId(), currentUserId);
+    private SpotDetailVO toSpotVO(ScenicSpot s,
+                                  SpotInteractionService.SpotInteractionStats stats,
+                                  boolean hasValidTicket,
+                                  TicketSlot passSlot,
+                                  LocalDateTime now) {
         boolean passBookable = passSlot != null && isSlotBookable(passSlot, now);
         BigDecimal displayPrice = (passSlot != null && passSlot.getPrice() != null)
                 ? passSlot.getPrice()

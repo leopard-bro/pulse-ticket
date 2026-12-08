@@ -48,6 +48,20 @@ public class RedisSpotLikeStore implements SpotLikeStore {
     }
 
     @Override
+    public void syncLike(Long spotId, Long userId, boolean liked) {
+        String key = KEY_PREFIX + spotId;
+        if (!Boolean.TRUE.equals(stringRedisTemplate.hasKey(key))) {
+            return;
+        }
+        if (liked) {
+            stringRedisTemplate.opsForSet().add(key, String.valueOf(userId));
+        } else {
+            stringRedisTemplate.opsForSet().remove(key, String.valueOf(userId));
+        }
+        stringRedisTemplate.expire(key, Duration.ofSeconds(TTL_SECONDS));
+    }
+
+    @Override
     public long countLikes(Long spotId, Supplier<Collection<Long>> dbUserIdsLoader) {
         String key = KEY_PREFIX + spotId;
         ensureHydrated(key, dbUserIdsLoader);

@@ -16,6 +16,10 @@
         WHERE spot_id = #{spotId} AND user_id = #{userId}
     </delete>
 
+    <select id="countBySpotAndUser" resultType="int">
+        SELECT COUNT(1) FROM t_spot_like WHERE spot_id = #{spotId} AND user_id = #{userId}
+    </select>
+
     <select id="selectUserIdsBySpotId" resultType="java.lang.Long">
         SELECT user_id FROM t_spot_like WHERE spot_id = #{spotId}
     </select>

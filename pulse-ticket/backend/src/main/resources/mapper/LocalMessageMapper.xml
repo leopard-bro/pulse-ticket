@@ -80,4 +80,10 @@
         WHERE status = #{status}
     </select>
 
+    <select id="countGroupedByStatus" resultType="com.pulseticket.domain.vo.StatusCountRow">
+        SELECT status, COUNT(1) AS total
+        FROM t_local_message
+        GROUP BY status
+    </select>
+
 </mapper>

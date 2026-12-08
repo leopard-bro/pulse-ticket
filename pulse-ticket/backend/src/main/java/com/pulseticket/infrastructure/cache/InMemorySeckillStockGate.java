@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Thread-safe in-memory equivalent of seckill_deduct.lua & seckill_rollback.lua for offline tests.
+ * Thread-safe in-memory equivalent of seckill_warmup/deduct/rollback Lua scripts for offline tests.
  */
 @Component
 @ConditionalOnProperty(prefix = "pulseticket.cache", name = "redisson-enabled", havingValue = "false")
@@ -58,7 +58,7 @@ public class InMemorySeckillStockGate implements SeckillStockGate {
     }
 
     @Override
-    public int rollback(Long slotId, String idCardHash, Long orderNo) {
+    public int rollback(Long slotId, String idCardHash, Long orderNo, boolean releaseUser) {
         SlotState state = slots.get(slotId);
         if (state == null) {
             return ROLLBACK_KEY_EXPIRED;
@@ -70,7 +70,9 @@ public class InMemorySeckillStockGate implements SeckillStockGate {
             }
             state.rollbacks.add(orderKey);
             state.stock++;
-            state.users.remove(idCardHash);
+            if (releaseUser) {
+                state.users.remove(idCardHash);
+            }
             return ROLLBACK_SUCCESS;
         }
     }
@@ -87,13 +89,32 @@ public class InMemorySeckillStockGate implements SeckillStockGate {
     }
 
     @Override
-    public void saveSeckillResult(Long orderNo, String status) {
-        results.put(orderNo, status);
+    public void saveSeckillResult(Long orderNo, Long userId, String status) {
+        String encoded = userId != null ? (userId + ":" + status) : status;
+        results.put(orderNo, encoded);
+    }
+
+    @Override
+    public String getSeckillResultForUser(Long orderNo, Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        String raw = results.get(orderNo);
+        if (raw == null) {
+            return null;
+        }
+        String prefix = userId + ":";
+        return raw.startsWith(prefix) ? raw.substring(prefix.length()) : null;
     }
 
     @Override
     public String getSeckillResult(Long orderNo) {
-        return results.get(orderNo);
+        String raw = results.get(orderNo);
+        if (raw == null) {
+            return null;
+        }
+        int sep = raw.indexOf(':');
+        return sep >= 0 ? raw.substring(sep + 1) : raw;
     }
 
     public void clear() {

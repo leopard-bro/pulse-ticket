@@ -35,6 +35,21 @@ public class InMemorySpotLikeStore implements SpotLikeStore {
     }
 
     @Override
+    public void syncLike(Long spotId, Long userId, boolean liked) {
+        Set<Long> users = store.get(spotId);
+        if (users == null) {
+            return;
+        }
+        synchronized (users) {
+            if (liked) {
+                users.add(userId);
+            } else {
+                users.remove(userId);
+            }
+        }
+    }
+
+    @Override
     public long countLikes(Long spotId, Supplier<Collection<Long>> dbUserIdsLoader) {
         Set<Long> users = getOrLoad(spotId, dbUserIdsLoader);
         synchronized (users) {

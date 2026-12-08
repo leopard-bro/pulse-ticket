@@ -1,5 +1,7 @@
 package com.pulseticket.infrastructure.mq;
 
+import com.pulseticket.common.TransactionCommitHelper;
+import com.pulseticket.domain.entity.TicketOrder;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
 import com.pulseticket.mapper.TicketOrderMapper;
 import com.pulseticket.mapper.TicketSlotMapper;
@@ -21,7 +23,7 @@ public class OrderCloseProcessor {
 
     /**
      * Atomically transitions UNPAID (0) -> CLOSED_TIMEOUT (2) using SQL CAS.
-     * Only restores DB & Redis stock if this call actually won the CAS transition.
+     * Restores DB stock in-transaction and rolls back Redis stock strictly after commit.
      */
     @Transactional(rollbackFor = Exception.class)
     public boolean closeIfUnpaid(OrderCloseEvent event) {
@@ -33,10 +35,19 @@ public class OrderCloseProcessor {
         }
 
         ticketSlotMapper.restoreStock(event.getSlotId());
-        int rollbackResult = seckillStockGate.rollback(event.getSlotId(), event.getIdCardHash(), event.getOrderNo());
-        seckillStockGate.saveSeckillResult(event.getOrderNo(), "CLOSED_TIMEOUT");
-        log.info("Closed timed-out orderNo={}, restored DB stock and Redis rollbackResult={}",
-                event.getOrderNo(), rollbackResult);
+        Long userId = event.getUserId();
+        if (userId == null) {
+            TicketOrder closedOrder = ticketOrderMapper.selectByOrderNo(event.getOrderNo());
+            userId = closedOrder != null ? closedOrder.getUserId() : null;
+        }
+        Long finalUserId = userId;
+        TransactionCommitHelper.afterCommit(() -> {
+            int rollbackResult = seckillStockGate.rollback(
+                    event.getSlotId(), event.getIdCardHash(), event.getOrderNo(), true);
+            seckillStockGate.saveSeckillResult(event.getOrderNo(), finalUserId, "CLOSED_TIMEOUT");
+            log.info("Closed timed-out orderNo={}, restored DB stock and Redis rollbackResult={}",
+                    event.getOrderNo(), rollbackResult);
+        });
         return true;
     }
 }

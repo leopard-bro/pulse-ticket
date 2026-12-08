@@ -13,4 +13,5 @@ public class OrderCloseEvent {
     private Long orderNo;
     private Long slotId;
     private String idCardHash;
+    private Long userId;
 }

@@ -1,9 +1,11 @@
 package com.pulseticket.mapper;
 
 import com.pulseticket.domain.entity.SpotComment;
+import com.pulseticket.domain.vo.SpotCommentStatsRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 @Mapper
@@ -27,6 +29,8 @@ public interface SpotCommentMapper {
     long countAllActive();
 
     Double selectAvgRatingBySpot(@Param("spotId") Long spotId);
+
+    List<SpotCommentStatsRow> selectStatsBySpotIds(@Param("spotIds") Collection<Long> spotIds);
 
     int softDelete(@Param("id") Long id);
 

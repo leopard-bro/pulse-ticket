@@ -48,6 +48,17 @@ class SeckillStockGateTest {
         // 6. After rollback releases userA's seat, userA can book again
         assertThat(gate.deduct(slotId, userA)).isEqualTo(SeckillStockGate.DEDUCT_SUCCESS);
         assertThat(gate.getRemainingStock(slotId)).isEqualTo(0);
+
+        // 7. Partial rollback (releaseUser=false) restores stock while preserving active user guard
+        long dupOrderNo = 100002L;
+        assertThat(gate.rollback(slotId, userA, dupOrderNo, false)).isEqualTo(SeckillStockGate.ROLLBACK_SUCCESS);
+        assertThat(gate.getRemainingStock(slotId)).isEqualTo(1);
+        assertThat(gate.deduct(slotId, userA)).isEqualTo(SeckillStockGate.DEDUCT_DUPLICATE);
+
+        // 8. User-scoped seckill result prevents cross-user IDOR reads
+        gate.saveSeckillResult(dupOrderNo, 101L, "QUEUING");
+        assertThat(gate.getSeckillResultForUser(dupOrderNo, 101L)).isEqualTo("QUEUING");
+        assertThat(gate.getSeckillResultForUser(dupOrderNo, 202L)).isNull();
     }
 
     @Test

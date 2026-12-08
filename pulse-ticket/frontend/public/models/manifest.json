@@ -92,6 +92,30 @@
         "scaleMultiplier": 1,
         "rotationDeg": 0,
         "offsetY": 0
+      },
+      "taihe-gate": {
+        "url": "/models/palace/taihe-gate.glb",
+        "enabled": true,
+        "label": "太和门",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "meridian-wufenglou": {
+        "url": "/models/palace/meridian-wufenglou.glb",
+        "enabled": true,
+        "label": "午门 · 五凤楼",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "taihe-terrace-props": {
+        "url": "/models/palace/taihe-terrace-props.glb",
+        "enabled": true,
+        "label": "太和殿月台仪仗",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
       }
     }
   }

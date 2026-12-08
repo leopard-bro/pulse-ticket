@@ -507,7 +507,11 @@ export function createForbiddenCityScene(
   addBox(proceduralAxisShell, 11, bastH, 26, -34.5, bastH / 2, 85, matCrimsonWall)
   addBox(proceduralAxisShell, 11, bastH, 26, 34.5, bastH / 2, 85, matCrimsonWall)
 
-  buildPalaceHall({
+  const meridianUpperFallback = new THREE.Group()
+  meridianUpperFallback.name = 'MeridianWufenglouFallback'
+  meridianGroup.add(meridianUpperFallback)
+
+  const meridianMainHall = buildPalaceHall({
     name: 'MeridianMainHall',
     x: 0,
     y: bastH + 0.4,
@@ -521,6 +525,7 @@ export function createForbiddenCityScene(
     colCountZ: 3,
     ornateRidges: true
   })
+  meridianUpperFallback.add(meridianMainHall)
 
   const wingPavCoords: [number, number][] = [
     [-34.5, 72],
@@ -529,7 +534,7 @@ export function createForbiddenCityScene(
     [34.5, 95]
   ]
   for (const [px, pz] of wingPavCoords) {
-    buildPalaceHall({
+    const pav = buildPalaceHall({
       name: `WufengPavilion_${px}_${pz}`,
       x: px,
       y: bastH + 0.4,
@@ -542,14 +547,32 @@ export function createForbiddenCityScene(
       colCountX: 4,
       colCountZ: 4
     })
+    meridianUpperFallback.add(pav)
   }
   for (const side of [-1, 1]) {
-    addBox(meridianGroup, 6.2, 3.6, 15, side * 34.5, bastH + 2.2, 83.5, matCrimsonWall)
+    addBox(meridianUpperFallback, 6.2, 3.6, 15, side * 34.5, bastH + 2.2, 83.5, matCrimsonWall)
     const wingRoof = new THREE.Mesh(track(createHipRoofGeometry(16, 8.2, 13, 2.2, 0.28)), matRoof)
     wingRoof.rotation.y = Math.PI / 2
     wingRoof.position.set(side * 34.5, bastH + 4.1, 83.5)
-    meridianGroup.add(wingRoof)
+    meridianUpperFallback.add(wingRoof)
   }
+
+  slotManager.registerSlot(
+    {
+      id: 'meridian-wufenglou',
+      label: '午门 · 五凤楼',
+      category: 'landmark',
+      defaultPath: '/models/palace/meridian-wufenglou.glb',
+      anchor: { x: 0, y: 9.22, z: 82.75 },
+      targetHeight: 17.08,
+      maxFootprint: 83.5,
+      rotationY: 0,
+      recommendedSource: 'Blender 精雕紫禁城五凤楼建筑群',
+      promptHint: 'Meridian Gate Wufenglou Five-Phoenix Towers of Forbidden City, double-eave yellow glazed hip roof central hall with four square pyramidal wing pavilions'
+    },
+    proceduralRoot,
+    meridianUpperFallback
+  )
 
   addCollider(-9.5, -3.5, 65, 79, 25, '午门中墩西')
   addCollider(3.5, 9.5, 65, 79, 25, '午门中墩东')
@@ -614,7 +637,7 @@ export function createForbiddenCityScene(
   addStaircase(0, 33.8, 30.0, 0, 1.8, 12.2, true)
   addStaircase(0, 10.2, 14.0, 0, 1.8, 12.2, true)
 
-  buildPalaceHall({
+  const taiheGateGroup = buildPalaceHall({
     name: 'GateOfSupremeHarmony',
     plaque: '太和门',
     x: 0,
@@ -630,6 +653,22 @@ export function createForbiddenCityScene(
     openCenterPassage: true,
     ornateRidges: true
   })
+  slotManager.registerSlot(
+    {
+      id: 'taihe-gate',
+      label: '太和门',
+      category: 'landmark',
+      defaultPath: '/models/palace/taihe-gate.glb',
+      anchor: { x: 0, y: 1.8, z: 22 },
+      targetHeight: 19.28,
+      maxFootprint: 46.5,
+      rotationY: 0,
+      recommendedSource: 'Blender 精雕九间重檐歇山太和门',
+      promptHint: 'Gate of Supreme Harmony Taihemen Forbidden City, nine-bay double-eave xieshan yellow glazed roof with open central imperial passage'
+    },
+    proceduralRoot,
+    taiheGateGroup
+  )
 
   addBox(proceduralRoot, 28, 6.0, 2.2, -38, 3.0, 22, matCrimsonWall)
   addBox(proceduralRoot, 28, 6.0, 2.2, 38, 3.0, 22, matCrimsonWall)
@@ -680,8 +719,8 @@ export function createForbiddenCityScene(
         category: 'prop',
         defaultPath: side < 0 ? '/models/palace/bronze-lion-west.glb' : '/models/palace/bronze-lion-east.glb',
         anchor: { x: lx, y: 1.6, z: 32.5 },
-        targetHeight: 2.8,
-        maxFootprint: 2.3,
+        targetHeight: 2.68,
+        maxFootprint: 2.4,
         rotationY: 0,
         recommendedSource: 'Sketchfab 免费扫描件 或 混元3D / Tripo 图生3D',
         promptHint: 'Chinese imperial bronze guardian lion statue from Forbidden City Taihe Gate, antique gilded bronze patina, museum quality PBR 3D scan'
@@ -789,8 +828,8 @@ export function createForbiddenCityScene(
       category: 'landmark',
       defaultPath: '/models/palace/taihe-hall.glb',
       anchor: { x: 0, y: 5.4, z: -46 },
-      targetHeight: 22.8,
-      maxFootprint: 52,
+      targetHeight: 25.0,
+      maxFootprint: 53.6,
       rotationY: 0,
       recommendedSource: 'Sketchfab 故宫太和殿高精度建筑模型 或 Tripo / 混元3D',
       promptHint: 'Hall of Supreme Harmony Taihedian in Beijing Forbidden City, double-eave yellow glazed tile hip roof with upturned corners, red columns, Hexi painted dougong brackets, photorealistic architectural 3D model'
@@ -801,28 +840,49 @@ export function createForbiddenCityScene(
   addCollider(-22.2, 22.2, -56.6, -35.4, 30, '太和殿')
 
   // Ceremonial terrace artifacts on Taihe moon terrace (y = 5.4m, z = -33)
-  addBox(proceduralRoot, 1.8, 1.2, 1.8, 14.5, 6.0, -33.0, matMarbleBright)
+  const terracePropsFallback = new THREE.Group()
+  terracePropsFallback.name = 'TaiheTerracePropsFallback'
+  proceduralRoot.add(terracePropsFallback)
+
+  addBox(terracePropsFallback, 1.8, 1.2, 1.8, 14.5, 6.0, -33.0, matMarbleBright)
   const sundialDisc = new THREE.Mesh(track(new THREE.CylinderGeometry(0.95, 0.95, 0.16, 22)), matMarbleBright)
   sundialDisc.position.set(14.5, 7.1, -33.0)
   sundialDisc.rotation.x = Math.PI / 4
-  proceduralRoot.add(sundialDisc)
+  terracePropsFallback.add(sundialDisc)
 
-  addBox(proceduralRoot, 2.0, 1.2, 2.0, -14.5, 6.0, -33.0, matMarbleBright)
-  addBox(proceduralRoot, 1.35, 1.6, 1.35, -14.5, 7.4, -33.0, matGold)
+  addBox(terracePropsFallback, 2.0, 1.2, 2.0, -14.5, 6.0, -33.0, matMarbleBright)
+  addBox(terracePropsFallback, 1.35, 1.6, 1.35, -14.5, 7.4, -33.0, matGold)
 
   for (const side of [-1, 1]) {
-    addBox(proceduralRoot, 1.5, 1.0, 1.5, side * 9.5, 5.9, -32.8, matMarbleBright)
+    addBox(terracePropsFallback, 1.5, 1.0, 1.5, side * 9.5, 5.9, -32.8, matMarbleBright)
     const statue = new THREE.Mesh(track(new THREE.CylinderGeometry(0.25, 0.48, 1.8, 14)), matBronze)
     statue.position.set(side * 9.5, 7.3, -32.8)
     statue.castShadow = true
-    proceduralRoot.add(statue)
+    terracePropsFallback.add(statue)
   }
   for (const bx of [-18, -6, 6, 18]) {
     const censer = new THREE.Mesh(track(new THREE.CylinderGeometry(0.55, 0.42, 1.2, 16)), matBronze)
     censer.position.set(bx, 6.0, -31.8)
     censer.castShadow = true
-    proceduralRoot.add(censer)
+    terracePropsFallback.add(censer)
   }
+
+  slotManager.registerSlot(
+    {
+      id: 'taihe-terrace-props',
+      label: '太和殿月台仪仗（日晷/嘉量/铜龟鹤/铜鼎）',
+      category: 'prop',
+      defaultPath: '/models/palace/taihe-terrace-props.glb',
+      anchor: { x: 0, y: 5.4, z: -32.49 },
+      targetHeight: 3.95,
+      maxFootprint: 38.0,
+      rotationY: 0,
+      recommendedSource: 'Blender 精雕日晷、嘉量亭、铜鹤、铜龟与鎏金大铜鼎',
+      promptHint: 'Forbidden City Taihe Hall moon terrace imperial bronze cranes, tortoises, sundial, Jialiang measure pavilion and gilded tripod censers'
+    },
+    proceduralRoot,
+    terracePropsFallback
+  )
 
   const zhongheHallGroup = buildPalaceHall({
     name: 'HallOfCentralHarmony',
@@ -846,8 +906,8 @@ export function createForbiddenCityScene(
       category: 'landmark',
       defaultPath: '/models/palace/zhonghe-hall.glb',
       anchor: { x: 0, y: 5.4, z: -74 },
-      targetHeight: 17.2,
-      maxFootprint: 22.5,
+      targetHeight: 17.62,
+      maxFootprint: 24.0,
       rotationY: 0,
       recommendedSource: 'Sketchfab 古建攒尖顶亭殿 或 Tripo / 混元3D',
       promptHint: 'Hall of Central Harmony Zhonghedian Forbidden City, square Chinese imperial pavilion with yellow glazed pyramidal roof and gilded lotus finial, photorealistic PBR architecture'
@@ -879,8 +939,8 @@ export function createForbiddenCityScene(
       category: 'landmark',
       defaultPath: '/models/palace/baohe-hall.glb',
       anchor: { x: 0, y: 5.4, z: -98 },
-      targetHeight: 18.8,
-      maxFootprint: 42,
+      targetHeight: 22.2,
+      maxFootprint: 43.2,
       rotationY: 0,
       recommendedSource: 'Sketchfab 故宫古建筑群 或 Tripo / 混元3D',
       promptHint: 'Hall of Preserving Harmony Baohedian Forbidden City, double-eave yellow glazed Chinese palace hall, vermilion lacquer columns and ornate gold eaves'

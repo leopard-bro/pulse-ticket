@@ -6,9 +6,9 @@
     <insert id="insert" parameterType="com.pulseticket.domain.entity.TicketOrder"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_ticket_order (order_no, user_id, spot_id, slot_id, visitor_id, visitor_name,
-                                    id_card_hash, pay_amount, status, expire_at, created_at)
+                                    id_card_hash, pay_amount, status, expire_at, created_at, paid_at)
         VALUES (#{orderNo}, #{userId}, #{spotId}, #{slotId}, #{visitorId}, #{visitorName},
-                #{idCardHash}, #{payAmount}, #{status}, #{expireAt}, #{createdAt})
+                #{idCardHash}, #{payAmount}, #{status}, #{expireAt}, #{createdAt}, #{paidAt})
     </insert>
 
     <select id="selectByOrderNo" resultType="com.pulseticket.domain.entity.TicketOrder">

@@ -60,9 +60,9 @@ public class DemoAccountInitializer {
     private void seedInitialSpotInteractions(User demo, User gate, User admin) {
         if (scenicSpotMapper.selectById(1L) != null) {
             SpotComment c1 = insertSeedComment(1L, demo.getId(), 0L, null, "", 5,
-                    "上午场 8:30 从午门入园人少景美！珍宝馆和钟表馆强烈建议预留两小时，电子票直接扫码进门非常丝滑。", 1, 12);
-            insertSeedComment(1L, gate.getId(), c1.getId(), demo.getId(), demo.getNickname(), 0,
-                    "感谢好评！温馨提示：周一常规闭馆，建议大家提前在脉票绑定好常用出行人再整点预约。", 0, 4);
+                    "从午门一路漫步到太和殿、保和殿非常震撼！全景鸟瞰和黄昏光影模式很有沉浸感，买完数字通票随时就能进 3D 逛。", 1, 12);
+            insertSeedComment(1L, admin.getId(), c1.getId(), demo.getId(), demo.getNickname(), 0,
+                    "感谢好评！温馨提示：本场馆 3D 虚拟实景全天候开放，本人账号购票后不限时段随时畅游，推荐体验全景鸟瞰与地标瞬移导览。", 0, 4);
             insertSeedComment(1L, admin.getId(), 0L, null, "", 5,
                     "红墙黄瓦在晴天太出片了，角楼日落和太和殿广场一定要走一圈。", 0, 6);
             spotLikeMapper.insertIgnore(1L, gate.getId());
@@ -83,7 +83,7 @@ public class DemoAccountInitializer {
         }
         if (scenicSpotMapper.selectById(4L) != null) {
             insertSeedComment(4L, demo.getId(), 0L, null, "", 5,
-                    "新馆展陈灯光绝美！青铜神树、纵目面具和黄金面具近距离看太震撼了，建议下午场避开早高峰。", 0, 15);
+                    "3D 展厅烘焙光影绝美！青铜神树、纵目面具和黄金面具近距离观览太震撼了，点击金色浮标还能查看详细文物讲解。", 0, 15);
             spotLikeMapper.insertIgnore(4L, demo.getId());
             spotLikeMapper.insertIgnore(4L, admin.getId());
             spotLikeStore.evict(4L);

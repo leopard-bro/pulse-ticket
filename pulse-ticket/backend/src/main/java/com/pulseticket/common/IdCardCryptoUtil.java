@@ -29,6 +29,14 @@ public class IdCardCryptoUtil {
         }
     }
 
+    /**
+     * Deterministic 64-char SHA-256 buyer key bound directly to the authenticated user account
+     * (enforces one active digital pass per account per scenic spot in Redis Lua & MySQL unique index).
+     */
+    public String hashAccountBuyer(Long userId) {
+        return hashIdCard("USER:" + userId);
+    }
+
     public String maskIdCard(String rawIdCard) {
         String normalized = rawIdCard.trim().toUpperCase();
         if (normalized.length() <= 8) {

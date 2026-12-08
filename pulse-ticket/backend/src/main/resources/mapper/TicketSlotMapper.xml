@@ -37,6 +37,26 @@
         WHERE spot_id = #{spotId} AND play_date = #{playDate} AND time_slot = #{timeSlot}
     </select>
 
+    <select id="selectDigitalPassSlotBySpotId" resultType="com.pulseticket.domain.entity.TicketSlot">
+        SELECT id, spot_id, play_date, time_slot, sale_start_time, total_stock, available_stock,
+               price, sale_status, version, created_at, updated_at
+        FROM t_ticket_slot
+        WHERE spot_id = #{spotId} AND time_slot = 0
+        ORDER BY id ASC
+        LIMIT 1
+    </select>
+
+    <select id="selectDigitalPassSlotsBySpotIds" resultType="com.pulseticket.domain.entity.TicketSlot">
+        SELECT id, spot_id, play_date, time_slot, sale_start_time, total_stock, available_stock,
+               price, sale_status, version, created_at, updated_at
+        FROM t_ticket_slot
+        WHERE time_slot = 0
+          AND spot_id IN
+        <foreach collection="spotIds" item="spotId" open="(" separator="," close=")">
+            #{spotId}
+        </foreach>
+    </select>
+
     <insert id="insert" parameterType="com.pulseticket.domain.entity.TicketSlot"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_ticket_slot (spot_id, play_date, time_slot, sale_start_time,
@@ -44,6 +64,17 @@
         VALUES (#{spotId}, #{playDate}, #{timeSlot}, #{saleStartTime},
                 #{totalStock}, #{availableStock}, #{price}, #{saleStatus}, #{version})
     </insert>
+
+    <update id="updatePassPool" parameterType="com.pulseticket.domain.entity.TicketSlot">
+        UPDATE t_ticket_slot
+        SET total_stock = #{totalStock},
+            available_stock = #{availableStock},
+            price = #{price},
+            sale_start_time = #{saleStartTime},
+            sale_status = #{saleStatus},
+            version = version + 1
+        WHERE id = #{id}
+    </update>
 
     <update id="deductStock">
         UPDATE t_ticket_slot

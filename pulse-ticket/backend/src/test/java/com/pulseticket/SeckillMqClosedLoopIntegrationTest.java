@@ -2,10 +2,12 @@ package com.pulseticket;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pulseticket.domain.entity.ETicket;
 import com.pulseticket.domain.entity.LocalMessage;
 import com.pulseticket.domain.entity.TicketOrder;
 import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.enums.OrderStatus;
+import com.pulseticket.domain.enums.TicketStatus;
 import com.pulseticket.infrastructure.cache.InMemoryRateLimiter;
 import com.pulseticket.infrastructure.cache.InMemorySeckillStockGate;
 import com.pulseticket.infrastructure.mq.OrderCloseEvent;
@@ -13,6 +15,7 @@ import com.pulseticket.infrastructure.mq.OrderCloseProcessor;
 import com.pulseticket.infrastructure.mq.OrderCreateConsumer;
 import com.pulseticket.infrastructure.mq.OrderCreateEvent;
 import com.pulseticket.infrastructure.mq.OrderCreateProcessor;
+import com.pulseticket.mapper.ETicketMapper;
 import com.pulseticket.mapper.LocalMessageMapper;
 import com.pulseticket.mapper.TicketOrderMapper;
 import com.pulseticket.mapper.TicketSlotMapper;
@@ -59,6 +62,9 @@ class SeckillMqClosedLoopIntegrationTest {
 
     @Autowired
     private TicketSlotMapper ticketSlotMapper;
+
+    @Autowired
+    private ETicketMapper eTicketMapper;
 
     @Autowired
     private OrderCreateConsumer orderCreateConsumer;
@@ -197,6 +203,124 @@ class SeckillMqClosedLoopIntegrationTest {
         assertThat(ticketOrderMapper.selectByOrderNo(rebookOrderNo).getStatus()).isEqualTo(OrderStatus.PAID.getCode());
         assertThat(ticketSlotMapper.selectById(1L).getAvailableStock()).isEqualTo(initialStock - 1);
         assertThat(stockGate.getRemainingStock(1L)).isEqualTo(initialStock - 1);
+    }
+
+    @Test
+    void shouldAutoWarmupAndDirectlyIssueETicketForFreeSlot() throws Exception {
+        String userToken = loginAndGetToken("demo", "Pulse@2026");
+        MvcResult visitorsRes = mockMvc.perform(get("/api/v1/visitors")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long visitorId = objectMapper.readTree(visitorsRes.getResponse().getContentAsString())
+                .path("data").get(1).path("id").asLong();
+
+        // Insert a ¥0.00 free slot without manually calling warmupSlot -> seckill should lazy-warmup automatically!
+        TicketSlot freeSlot = TicketSlot.builder()
+                .spotId(2L)
+                .playDate(java.time.LocalDate.now().plusDays(20))
+                .timeSlot(1)
+                .saleStartTime(LocalDateTime.now().minusMinutes(10))
+                .totalStock(50)
+                .availableStock(50)
+                .price(java.math.BigDecimal.ZERO)
+                .saleStatus(1)
+                .version(0)
+                .build();
+        ticketSlotMapper.insert(freeSlot);
+
+        String seckillBody = """
+                {
+                  "slotId": %d,
+                  "visitorId": %d
+                }
+                """.formatted(freeSlot.getId(), visitorId);
+
+        MvcResult seckillRes = mockMvc.perform(post("/api/v1/orders/seckill")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(seckillBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("QUEUING"))
+                .andReturn();
+        long orderNo = objectMapper.readTree(seckillRes.getResponse().getContentAsString())
+                .path("data").path("orderNo").asLong();
+
+        LocalMessage outboxMsg = localMessageMapper.selectById("OC-" + orderNo);
+        OrderCreateEvent createEvent = objectMapper.readValue(outboxMsg.getPayloadJson(), OrderCreateEvent.class);
+        OrderCreateProcessor.CreateOutcome outcome = orderCreateConsumer.processEvent(createEvent);
+        assertThat(outcome).isEqualTo(OrderCreateProcessor.CreateOutcome.CREATED_PAID);
+
+        // Free order is immediately PAID with an UNUSED e-ticket and NO timeout-close delay message
+        TicketOrder order = ticketOrderMapper.selectByOrderNo(orderNo);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID.getCode());
+        assertThat(order.getPaidAt()).isNotNull();
+        assertThat(localMessageMapper.selectById("OD-" + orderNo)).isNull();
+
+        ETicket ticket = eTicketMapper.selectByOrderNo(orderNo);
+        assertThat(ticket).isNotNull();
+        assertThat(ticket.getTicketStatus()).isEqualTo(TicketStatus.UNUSED.getCode());
+
+        mockMvc.perform(get("/api/v1/orders/" + orderNo + "/result")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PAID"));
+    }
+
+    @Test
+    void shouldBuy3dDigitalPassDirectlyWithOwnAccountWithoutSlotOrVisitor() throws Exception {
+        String userToken = loginAndGetToken("demo", "Pulse@2026");
+
+        // Spot detail exposes its unlimited-time 3D digital pass pool directly
+        MvcResult spotRes = mockMvc.perform(get("/api/v1/spots/2")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.passSlotId").isNumber())
+                .andExpect(jsonPath("$.data.availableStock").value(200))
+                .andExpect(jsonPath("$.data.bookable").value(true))
+                .andReturn();
+        long passSlotId = objectMapper.readTree(spotRes.getResponse().getContentAsString())
+                .path("data").path("passSlotId").asLong();
+
+        // Buy directly with ONLY spotId (no time slot, no visitorId -> uses own account!)
+        MvcResult seckillRes = mockMvc.perform(post("/api/v1/orders/seckill")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"spotId": 2}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("QUEUING"))
+                .andReturn();
+        long orderNo = objectMapper.readTree(seckillRes.getResponse().getContentAsString())
+                .path("data").path("orderNo").asLong();
+
+        // Same account attempting to buy spot 2 again is blocked by Redis Lua per-account guard (40922)
+        mockMvc.perform(post("/api/v1/orders/seckill")
+                        .header("Authorization", "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"spotId": 2}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(40922));
+
+        // Async consumer auto-issues free digital pass directly (PAID + ETicket bound to @demo)
+        LocalMessage outboxMsg = localMessageMapper.selectById("OC-" + orderNo);
+        OrderCreateEvent createEvent = objectMapper.readValue(outboxMsg.getPayloadJson(), OrderCreateEvent.class);
+        assertThat(orderCreateConsumer.processEvent(createEvent)).isEqualTo(OrderCreateProcessor.CreateOutcome.CREATED_PAID);
+
+        ETicket issued = eTicketMapper.selectByOrderNo(orderNo);
+        assertThat(issued).isNotNull();
+        assertThat(issued.getTimeSlot()).isEqualTo(0);
+        assertThat(issued.getIdCardMasked()).isEqualTo("@demo");
+        assertThat(ticketSlotMapper.selectById(passSlotId).getAvailableStock()).isEqualTo(199);
+
+        // Refund digital pass anytime -> restores stock & releases account to buy again
+        mockMvc.perform(post("/api/v1/orders/" + orderNo + "/cancel")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk());
+        assertThat(ticketSlotMapper.selectById(passSlotId).getAvailableStock()).isEqualTo(200);
     }
 
     private String loginAndGetToken(String username, String password) throws Exception {

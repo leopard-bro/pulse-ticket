@@ -50,6 +50,12 @@ export interface SpotDetailVO {
   avgRating: number | null
   virtualTourEnabled?: boolean
   hasValidTicket?: boolean
+  passSlotId?: number | null
+  totalStock?: number
+  availableStock?: number
+  saleStartTime?: string | null
+  saleStatus?: number
+  bookable?: boolean
 }
 
 export interface SpotLikeToggleVO {

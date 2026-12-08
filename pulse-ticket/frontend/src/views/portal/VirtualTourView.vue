@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import * as THREE from 'three'
 import { virtualTourApi } from '@/api/endpoints'
 import { useToastStore } from '@/stores/toast'
+import { useAuthStore } from '@/stores/auth'
 import type { VirtualTourAccessVO, VirtualTourHotspotVO } from '@/types/api'
 import { getSceneFactory } from '@/three/sceneRegistry'
 import { CameraRig } from '@/three/CameraRig'
@@ -44,13 +45,21 @@ import {
 const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
+const auth = useAuthStore()
 
 const spotId = computed(() => Number(route.params.id))
+const isDevMode = computed(() => route.query.dev === '1')
+const isSanxingdui = computed(
+  () => accessInfo.value?.sceneCode?.toUpperCase() === 'SANXINGDUI_MUSEUM'
+)
+const hotspotHintLabel = computed(() => (isSanxingdui.value ? '文物讲解' : '大殿讲解'))
 
 // Access & lifecycle state
 const phase = ref<'loading' | 'ready' | 'denied' | 'not-ready' | 'error'>('loading')
+const sceneReady = ref(false)
 const accessInfo = ref<VirtualTourAccessVO | null>(null)
 const errorMessage = ref('')
+let mountEpoch = 0
 
 // 3D runtime refs
 const canvasHost = ref<HTMLDivElement | null>(null)
@@ -88,7 +97,7 @@ let activeHdriBlobUrl: string | null = null
 const raycaster = new THREE.Raycaster()
 const pointerNdc = new THREE.Vector2()
 
-function initThreeScene(info: VirtualTourAccessVO) {
+async function initThreeScene(info: VirtualTourAccessVO, epoch: number) {
   const host = canvasHost.value
   if (!host) return
 
@@ -135,8 +144,12 @@ function initThreeScene(info: VirtualTourAccessVO) {
       bakedLightmapState.value = st
     }) ?? null
 
+  const assetTasks: Promise<unknown>[] = []
+  if (sceneHandle.whenReady) {
+    assetTasks.push(sceneHandle.whenReady)
+  }
   if (info.customModelUrl) {
-    void sceneHandle.loadCustomGlb(info.customModelUrl)
+    assetTasks.push(sceneHandle.loadCustomGlb(info.customModelUrl))
   }
 
   cameraRig = new CameraRig(camera, renderer.domElement, sceneHandle, {
@@ -148,6 +161,26 @@ function initThreeScene(info: VirtualTourAccessVO) {
       pointerLocked.value = locked
     }
   })
+
+  // Wait behind the loading curtain for Cycles baked lightmap & GLB relics (capped at 3.2s)
+  // so the user never sees a blank canvas, lighting jump, or procedural-to-GLB flash!
+  if (assetTasks.length > 0) {
+    await Promise.race([
+      Promise.allSettled(assetTasks),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 3200))
+    ])
+  }
+  if (epoch !== mountEpoch || !renderer || !sceneHandle || !camera) return
+
+  // Pre-compile shaders & render the first final frame behind the overlay
+  renderer.compile(sceneHandle.scene, camera)
+  sceneHandle.update(0, 0)
+  cameraRig.update(0)
+  if (renderPipeline) {
+    renderPipeline.render()
+  } else {
+    renderer.render(sceneHandle.scene, camera)
+  }
 
   const clock = new THREE.Clock()
   let lastHudSync = 0
@@ -180,6 +213,13 @@ function initThreeScene(info: VirtualTourAccessVO) {
 
   window.addEventListener('resize', handleResize)
   window.addEventListener('keydown', handleShortcutKey)
+
+  // Present one composed frame before smoothly fading out the loading curtain
+  window.requestAnimationFrame(() => {
+    if (epoch === mountEpoch) {
+      sceneReady.value = true
+    }
+  })
 }
 
 function handleResize() {
@@ -201,7 +241,7 @@ function handleShortcutKey(e: KeyboardEvent) {
   if (e.code === 'KeyV') {
     toggleCameraMode()
   } else if (e.code === 'KeyM') {
-    showHotspotList.value = !showHotspotList.value
+    toggleHotspotList()
   } else if (e.code === 'KeyH') {
     showHelp.value = !showHelp.value
   }
@@ -327,6 +367,8 @@ function engagePointerLock() {
 }
 
 function cleanupThree() {
+  mountEpoch++
+  sceneReady.value = false
   window.removeEventListener('resize', handleResize)
   window.removeEventListener('keydown', handleShortcutKey)
   if (animFrameId !== null) {
@@ -358,15 +400,22 @@ function cleanupThree() {
 }
 
 async function bootstrapTour() {
+  const epoch = ++mountEpoch
   phase.value = 'loading'
+  sceneReady.value = false
   errorMessage.value = ''
   try {
     const data = await virtualTourApi.getAccess(spotId.value)
+    if (epoch !== mountEpoch) return
     accessInfo.value = data
     phase.value = 'ready'
-    // Wait one microtask/frame for canvasHost v-show/v-if to mount
-    window.requestAnimationFrame(() => initThreeScene(data))
+    window.requestAnimationFrame(() => {
+      if (epoch === mountEpoch) {
+        void initThreeScene(data, epoch)
+      }
+    })
   } catch (e: unknown) {
+    if (epoch !== mountEpoch) return
     const msg = e instanceof Error ? e.message : '加载 3D 虚拟景点失败'
     errorMessage.value = msg
     if (msg.includes('有效电子门票') || msg.includes('先购票')) {
@@ -393,31 +442,37 @@ watch(spotId, () => {
 
 <template>
   <div class="relative w-screen h-screen overflow-hidden bg-[#0f172a] text-white select-none">
-    <!-- Loading Screen -->
-    <div
-      v-if="phase === 'loading'"
-      class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-gradient-to-br from-ink-900 via-[#1b2235] to-cinnabar-700/90 px-4 text-center"
+    <!-- Smooth Pre-Rendered Loading Curtain (stays opaque until baked hall + GLBs render first frame, then fades out cleanly) -->
+    <Transition
+      leave-active-class="transition-opacity duration-300 ease-out"
+      leave-from-class="opacity-100"
+      leave-to-class="opacity-0"
     >
-      <Loader2 class="w-10 h-10 text-amber-300 animate-spin mb-4" />
-      <h1 class="font-serif text-2xl font-bold tracking-wide text-amber-100">正在查验电子门票并构建 3D 虚拟景区…</h1>
-      <p class="text-xs text-slate-300 mt-2">正在初始化程序化 3D 建筑群、文物雕塑与 PBR 材质光照</p>
-    </div>
+      <div
+        v-if="!sceneReady && (phase === 'loading' || phase === 'ready')"
+        class="absolute inset-0 z-40 flex flex-col items-center justify-center bg-gradient-to-br from-ink-900 via-[#1b2235] to-cinnabar-700/90 px-4 text-center"
+      >
+        <Loader2 class="w-10 h-10 text-amber-300 animate-spin mb-4" />
+        <h1 class="font-serif text-2xl font-bold tracking-wide text-amber-100">正在构建 3D 虚拟实景展馆…</h1>
+        <p class="text-xs text-slate-300 mt-2">正在加载 Cycles 烘焙光影与高精文物建筑模型</p>
+      </div>
+    </Transition>
 
     <!-- Ticket Required Gate (403) -->
     <div
-      v-else-if="phase === 'denied'"
+      v-if="phase === 'denied'"
       class="absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-br from-ink-900 via-[#1a2234] to-[#3a1818] px-4"
     >
       <div class="max-w-md w-full bg-white/10 backdrop-blur-xl border border-amber-200/25 rounded-3xl p-8 text-center shadow-2xl">
         <div class="w-14 h-14 rounded-2xl bg-cinnabar-600/90 text-amber-100 mx-auto flex items-center justify-center mb-4 shadow-lg">
           <ShieldAlert class="w-7 h-7" />
         </div>
-        <h1 class="font-serif text-2xl font-bold text-amber-100">需持有效电子门票入园</h1>
+        <h1 class="font-serif text-2xl font-bold text-amber-100">需先获取本景点 3D 参观票</h1>
         <p class="text-sm text-slate-200/90 mt-3 leading-relaxed">
           {{ errorMessage }}
         </p>
         <p class="text-xs text-amber-200/75 mt-2">
-          完成购票并模拟支付签发电子票后即可解锁 3D 实景漫游（入园体验不会自动核销您的实体入园凭证）。
+          使用当前登录账号获取该景区 3D 虚拟参观通票后，即可不限时段随时畅游。
         </p>
         <div class="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
           <button
@@ -428,10 +483,10 @@ watch(spotId, () => {
             前往抢票预约
           </button>
           <button
-            @click="router.push('/tickets')"
+            @click="router.push('/orders')"
             class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-medium"
           >
-            查看我的电子票
+            查看我的门票
           </button>
         </div>
       </div>
@@ -442,7 +497,7 @@ watch(spotId, () => {
       v-else-if="phase === 'not-ready' || phase === 'error'"
       class="absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-br from-ink-900 via-ink-800 to-slate-900 px-4"
     >
-      <div class="max-w-md w-full bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-8 text-center shadow-2xl">
+      <div class="max-w-lg w-full bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-8 text-center shadow-2xl">
         <div class="w-14 h-14 rounded-2xl bg-amber-500/20 text-amber-300 mx-auto flex items-center justify-center mb-4">
           <Sparkles class="w-7 h-7" />
         </div>
@@ -450,16 +505,29 @@ watch(spotId, () => {
           {{ phase === 'not-ready' ? '3D 虚拟建模场景筹备中' : '无法进入 3D 场景' }}
         </h1>
         <p class="text-sm text-slate-300 mt-3">{{ errorMessage }}</p>
-        <div class="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
+        <div class="mt-7 flex flex-wrap gap-2.5 justify-center">
+          <button
+            v-if="Number.isFinite(spotId) && spotId > 0"
+            @click="router.push(`/spots/${spotId}`)"
+            class="px-4 py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-500 text-white text-sm font-semibold transition"
+          >
+            返回当前景区详情
+          </button>
           <button
             @click="router.push('/spots/1')"
-            class="px-5 py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-500 text-white text-sm font-semibold"
+            class="px-4 py-2.5 rounded-xl bg-amber-400/90 hover:bg-amber-300 text-ink-900 text-sm font-semibold transition"
           >
-            先去体验故宫 3D 漫游
+            体验故宫 3D 漫游
+          </button>
+          <button
+            @click="router.push('/spots/4')"
+            class="px-4 py-2.5 rounded-xl bg-amber-400/90 hover:bg-amber-300 text-ink-900 text-sm font-semibold transition"
+          >
+            体验三星堆 3D 漫游
           </button>
           <button
             @click="router.push('/')"
-            class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-medium"
+            class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-medium transition"
           >
             返回景区大厅
           </button>
@@ -478,15 +546,15 @@ watch(spotId, () => {
       <div class="w-3 h-3 rounded-full border-2 border-amber-200/90 bg-cinnabar-500/60 shadow"></div>
     </div>
 
-    <!-- Floating Glassmorphic Imperial HUD -->
-    <template v-if="phase === 'ready' && accessInfo">
+    <!-- Floating Glassmorphic Imperial HUD (appears smoothly once first composed frame is ready) -->
+    <template v-if="phase === 'ready' && sceneReady && accessInfo">
       <!-- Unified Responsive Top Bar (prevents overlap at any viewport width) -->
       <div class="fixed top-3 inset-x-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
         <!-- Top-Left: Back + Title + Ticket Admission Badge + Live Zone -->
-        <div class="flex flex-col gap-2 min-w-0 max-w-full sm:max-w-[340px] lg:max-w-[400px] pointer-events-auto">
+        <div class="flex flex-col gap-1.5 min-w-0 max-w-full sm:max-w-[390px] xl:max-w-[440px] pointer-events-auto">
           <div class="flex items-center gap-2 min-w-0">
             <button
-              @click="router.push('/tickets')"
+              @click="router.push('/orders')"
               class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink-900/80 hover:bg-ink-900 backdrop-blur-md border border-white/15 text-xs font-medium text-white shadow-lg transition whitespace-nowrap shrink-0"
             >
               <ArrowLeft class="w-3.5 h-3.5" />
@@ -508,7 +576,7 @@ watch(spotId, () => {
               class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/35 text-emerald-200 backdrop-blur-md shadow whitespace-nowrap"
             >
               <Ticket class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              已凭电子票 <code class="font-mono font-semibold">{{ accessInfo.ticketCode }}</code> 入园 · {{ accessInfo.visitorName }}
+              电子票 <code class="font-mono font-semibold">{{ accessInfo.ticketCode }}</code> · {{ accessInfo.visitorName }}
             </span>
             <span
               v-else
@@ -524,7 +592,7 @@ watch(spotId, () => {
             </span>
 
             <button
-              v-if="bakedLightmapState?.ready"
+              v-if="isDevMode && bakedLightmapState?.ready"
               type="button"
               @click="handleToggleBaked(!bakedLightmapState.enabled)"
               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border backdrop-blur-md shadow whitespace-nowrap transition"
@@ -594,9 +662,9 @@ watch(spotId, () => {
             </button>
           </div>
 
-          <!-- First-Person Optional PointerLock Button -->
+          <!-- First-Person Optional PointerLock Button (auto-hides while drawers open to prevent overlap) -->
           <button
-            v-else-if="!pointerLocked"
+            v-else-if="!pointerLocked && !showHotspotList && !showModelWorkshop"
             type="button"
             @click="engagePointerLock"
             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ink-900/75 hover:bg-ink-900 border border-white/15 text-[11px] text-amber-100 backdrop-blur-md shadow transition whitespace-nowrap"
@@ -642,6 +710,7 @@ watch(spotId, () => {
           </div>
 
           <button
+            v-if="isDevMode"
             type="button"
             @click="toggleRenderQuality"
             class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl backdrop-blur-md border text-xs font-medium shadow-lg transition"
@@ -657,7 +726,7 @@ watch(spotId, () => {
           </button>
 
           <button
-            v-if="modelSlots.length > 0"
+            v-if="isDevMode && modelSlots.length > 0"
             type="button"
             @click="toggleModelWorkshop"
             class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl backdrop-blur-md border text-xs font-medium shadow-lg transition"
@@ -698,12 +767,13 @@ watch(spotId, () => {
         </div>
       </div>
 
-      <!-- High-Detail GLB Model Workshop Drawer -->
+      <!-- High-Detail GLB Model Workshop Drawer (dev mode only: ?dev=1) -->
       <VirtualTourModelWorkshop
-        v-if="showModelWorkshop && modelSlots.length > 0"
+        v-if="isDevMode && showModelWorkshop && modelSlots.length > 0"
         :spot-name="accessInfo.spotName"
         :slots="modelSlots"
         :baked-lightmap="bakedLightmapState"
+        :is-admin="auth.isAdmin"
         @close="showModelWorkshop = false"
         @load-file="handleSlotFileLoad"
         @load-hdri="handleHdriFileLoad"
@@ -716,7 +786,7 @@ watch(spotId, () => {
       <!-- Landmarks Quick-Jump Popover -->
       <div
         v-if="showHotspotList"
-        class="fixed top-16 right-4 z-20 w-72 max-h-[65vh] overflow-y-auto bg-ink-900/90 backdrop-blur-xl border border-amber-200/25 rounded-2xl p-3 shadow-2xl space-y-1.5"
+        class="fixed top-28 xl:top-16 right-3 sm:right-4 z-30 w-72 max-h-[calc(100vh-8.5rem)] xl:max-h-[65vh] overflow-y-auto bg-ink-900/92 backdrop-blur-xl border border-amber-200/25 rounded-2xl p-3 shadow-2xl space-y-1.5"
       >
         <div class="flex items-center justify-between px-2 py-1 border-b border-white/10">
           <span class="font-serif text-sm font-bold text-amber-100">{{ accessInfo.spotName }} · 导览地标</span>
@@ -796,7 +866,7 @@ watch(spotId, () => {
         </div>
         <template v-if="cameraMode === 'first-person'">
           <div><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">W A S D</kbd> / 方向键漫步 · <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">Shift</kbd> 疾步</div>
-          <div>按住左键拖拽环视 · 点击金色浮标查看大殿讲解</div>
+          <div>按住左键拖拽环视 · 点击金色浮标查看{{ hotspotHintLabel }}</div>
           <div>按 <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono">V</kbd> 平滑切换全景鸟瞰视角</div>
         </template>
         <template v-else>
@@ -806,8 +876,8 @@ watch(spotId, () => {
         </template>
       </div>
 
-      <!-- Bottom-Right: Live 2D Axis Mini-Map (auto-hides while Model Workshop drawer is open to prevent overlap) -->
-      <div v-if="!showModelWorkshop" class="fixed bottom-4 right-4 z-20 hidden sm:block">
+      <!-- Bottom-Right: Live 2D Axis Mini-Map (auto-hides while drawers open to prevent overlap) -->
+      <div v-if="!showModelWorkshop && !showHotspotList" class="fixed bottom-4 right-4 z-20 hidden sm:block">
         <VirtualTourMiniMap
           :scene-code="accessInfo.sceneCode"
           :player-x="playerX"

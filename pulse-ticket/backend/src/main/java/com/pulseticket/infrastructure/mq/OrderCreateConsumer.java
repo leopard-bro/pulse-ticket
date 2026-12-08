@@ -1,6 +1,8 @@
 package com.pulseticket.infrastructure.mq;
 
 import com.pulseticket.config.RabbitMqConfig;
+import com.pulseticket.domain.entity.TicketOrder;
+import com.pulseticket.domain.enums.OrderStatus;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
 import com.pulseticket.mapper.TicketOrderMapper;
 import com.rabbitmq.client.Channel;
@@ -53,9 +55,13 @@ public class OrderCreateConsumer {
                 return outcome;
             } catch (DuplicateKeyException dup) {
                 // Distinguish duplicate orderNo delivery vs duplicate active booking
-                if (ticketOrderMapper.selectByOrderNo(event.getOrderNo()) != null) {
+                TicketOrder existing = ticketOrderMapper.selectByOrderNo(event.getOrderNo());
+                if (existing != null) {
                     log.info("Idempotent duplicate delivery ignored for orderNo={}", event.getOrderNo());
-                    seckillStockGate.saveSeckillResult(event.getOrderNo(), "UNPAID");
+                    String status = Integer.valueOf(OrderStatus.PAID.getCode()).equals(existing.getStatus())
+                            ? "PAID"
+                            : "UNPAID";
+                    seckillStockGate.saveSeckillResult(event.getOrderNo(), status);
                     return OrderCreateProcessor.CreateOutcome.ALREADY_EXISTS;
                 }
                 handleOutcome(event, OrderCreateProcessor.CreateOutcome.DUPLICATE_ACTIVE_BOOKING);
@@ -81,7 +87,18 @@ public class OrderCreateConsumer {
                 log.info("Order created asynchronously: orderNo={}, slotId={}",
                         event.getOrderNo(), event.getSlotId());
             }
-            case ALREADY_EXISTS -> seckillStockGate.saveSeckillResult(event.getOrderNo(), "UNPAID");
+            case CREATED_PAID -> {
+                seckillStockGate.saveSeckillResult(event.getOrderNo(), "PAID");
+                log.info("Free reservation issued asynchronously without cashier: orderNo={}, slotId={}",
+                        event.getOrderNo(), event.getSlotId());
+            }
+            case ALREADY_EXISTS -> {
+                TicketOrder existing = ticketOrderMapper.selectByOrderNo(event.getOrderNo());
+                String status = existing != null && Integer.valueOf(OrderStatus.PAID.getCode()).equals(existing.getStatus())
+                        ? "PAID"
+                        : "UNPAID";
+                seckillStockGate.saveSeckillResult(event.getOrderNo(), status);
+            }
             case STOCK_EXHAUSTED, DUPLICATE_ACTIVE_BOOKING -> {
                 seckillStockGate.rollback(event.getSlotId(), event.getIdCardHash(), event.getOrderNo());
                 seckillStockGate.saveSeckillResult(event.getOrderNo(), "FAILED");

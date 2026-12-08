@@ -5,7 +5,17 @@ import { spotApi, spotInteractionApi } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import type { SpotDetailVO } from '@/types/api'
-import { Search, MapPin, Clock, CalendarOff, ArrowRight, ShieldCheck, Heart, MessageSquare, Star, Compass } from 'lucide-vue-next'
+import {
+  Search,
+  MapPin,
+  ArrowRight,
+  ShieldCheck,
+  Heart,
+  MessageSquare,
+  Star,
+  Compass,
+  Ticket
+} from 'lucide-vue-next'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -16,26 +26,6 @@ const loading = ref(true)
 const selectedCity = ref('')
 const keyword = ref('')
 const cities = ['', '北京', '南京', '成都']
-
-const weekdayNames: Record<string, string> = {
-  '1': '周一',
-  '2': '周二',
-  '3': '周三',
-  '4': '周四',
-  '5': '周五',
-  '6': '周六',
-  '7': '周日'
-}
-
-function formatClosedDays(closedDays: string): string {
-  if (!closedDays) return '全年开放'
-  return (
-    closedDays
-      .split(',')
-      .map((d) => weekdayNames[d.trim()] || `周${d}`)
-      .join('、') + '闭馆'
-  )
-}
 
 async function fetchSpots() {
   loading.value = true
@@ -89,13 +79,13 @@ onMounted(fetchSpots)
         <div class="max-w-2xl">
           <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-amber-200 mb-4">
             <ShieldCheck class="w-3.5 h-3.5" />
-            实名制分时放票 · Redis 双 Lua 零超卖保障 · 15 分钟自动释放余票
+            线上 3D 虚拟参观 · 限量数字门票 · 一人一账号随时畅游
           </div>
           <h1 class="font-serif text-3xl sm:text-4xl font-bold tracking-wide leading-tight">
-            热门文博场馆，从容实名预约
+            热门文博场馆，沉浸式 3D 云游参观
           </h1>
           <p class="mt-3 text-slate-200 text-sm sm:text-base leading-relaxed">
-            汇集故宫博物院、中国国家博物馆、南京博物院、三星堆等热门文博景区，支持提前选择实名出行人、秒级抢票排队、电子二维码扫码入园。
+            汇集故宫博物院、三星堆博物馆、中国国家博物馆、南京博物院等文博地标，本人账号直接购票即可随时进入高精 Web3D 虚拟展馆，不限日期场次。
           </p>
 
           <!-- Search Box -->
@@ -139,7 +129,7 @@ onMounted(fetchSpots)
             {{ city || '全部城市' }}
           </button>
         </div>
-        <span class="text-xs text-slate-500">共 {{ spots.length }} 个开放预约场馆</span>
+        <span class="text-xs text-slate-500">共 {{ spots.length }} 个开放场馆</span>
       </div>
 
       <!-- Loading Skeleton -->
@@ -185,11 +175,15 @@ onMounted(fetchSpots)
               支持 3D 实景漫游
             </div>
             <div
-              class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur flex items-center gap-1"
-              :class="spot.closedDays ? 'bg-amber-50/90 text-amber-900' : 'bg-emerald-50/90 text-emerald-800'"
+              class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur flex items-center gap-1 tabular-nums"
+              :class="
+                (spot.availableStock ?? 0) > 0
+                  ? 'bg-emerald-50/95 text-emerald-800'
+                  : 'bg-slate-200/95 text-slate-600'
+              "
             >
-              <CalendarOff v-if="spot.closedDays" class="w-3 h-3" />
-              {{ formatClosedDays(spot.closedDays) }}
+              <Ticket class="w-3 h-3" />
+              {{ (spot.availableStock ?? 0) > 0 ? `余票 ${spot.availableStock}` : '已售罄' }}
             </div>
           </div>
 
@@ -202,17 +196,13 @@ onMounted(fetchSpots)
             </p>
 
             <div class="mt-3 space-y-1 text-xs text-slate-500">
-              <div class="flex items-center gap-1.5">
-                <Clock class="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>开放时段：{{ spot.openHours }}</span>
-              </div>
               <div class="flex items-center gap-1.5 truncate">
                 <MapPin class="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span class="truncate">{{ spot.address }}</span>
               </div>
             </div>
 
-            <!-- Interactive Stats Bar -->
+            <!-- Preserved Interactive Likes, Comments & Star Rating -->
             <div class="mt-3 flex items-center gap-3 text-xs text-slate-500">
               <button
                 type="button"
@@ -240,14 +230,16 @@ onMounted(fetchSpots)
 
             <div class="mt-3 pt-3 border-t border-ivory-200 flex items-center justify-between">
               <div>
-                <span v-if="Number(spot.basePrice) === 0" class="text-base font-bold text-emerald-700">免费预约</span>
-                <span v-else class="text-lg font-bold text-cinnabar-600 tabular-nums">
-                  ¥{{ Number(spot.basePrice).toFixed(2) }}
-                </span>
-                <span class="text-[11px] text-slate-400 ml-1">/人起</span>
+                <span v-if="Number(spot.basePrice) === 0" class="text-base font-bold text-emerald-700">免费领取</span>
+                <template v-else>
+                  <span class="text-lg font-bold text-cinnabar-600 tabular-nums">
+                    ¥{{ Number(spot.basePrice).toFixed(2) }}
+                  </span>
+                  <span class="text-[11px] text-slate-400 ml-1">/通票</span>
+                </template>
               </div>
               <span class="inline-flex items-center gap-1 text-xs font-semibold text-ink-800 group-hover:text-cinnabar-600 transition">
-                选择场次
+                {{ spot.hasValidTicket && spot.virtualTourEnabled ? '已持票 · 进 3D' : '立即查看' }}
                 <ArrowRight class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
               </span>
             </div>

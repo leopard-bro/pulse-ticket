@@ -1578,7 +1578,7 @@ export function createForbiddenCityScene(
   const bakedMarblePbr = track(createMarblePbr(1, 1))
   const bakedWallPbr = track(createPalaceWallPbr(1, 1))
 
-  void loadBakedLightmapHall({
+  const bakedPromise = loadBakedLightmapHall({
     glbUrl: '/models/baked/palace-axis.glb',
     lightMapUrl: '/models/baked/palace-axis-lightmap.webp',
     initialIntensity: getEffectiveLightMapIntensity(),
@@ -1675,7 +1675,8 @@ export function createForbiddenCityScene(
   }
 
   // Automatically mount any enabled GLB slots from `/models/manifest.json` (zero 404 errors)
-  void slotManager.loadFromManifest('PALACE_MUSEUM')
+  const manifestPromise = slotManager.loadFromManifest('PALACE_MUSEUM')
+  const whenReady = Promise.allSettled([bakedPromise, manifestPromise]).then(() => undefined)
 
   // ===== 16. Per-frame Ambient Animations (Water Ripples + Hotspots) =====
   const update = (delta: number, elapsed: number) => {
@@ -1717,6 +1718,7 @@ export function createForbiddenCityScene(
     zones,
     slotController: slotManager,
     bakedLightmap: bakedLightmapController,
+    whenReady,
     getGroundHeight,
     getZoneName,
     applyLighting,

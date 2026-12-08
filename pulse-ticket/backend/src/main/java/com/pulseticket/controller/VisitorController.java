@@ -4,6 +4,7 @@ import com.pulseticket.common.ApiResult;
 import com.pulseticket.common.security.AuthContext;
 import com.pulseticket.common.security.RequireRole;
 import com.pulseticket.domain.dto.CreateVisitorRequest;
+import com.pulseticket.domain.dto.UpdateVisitorRequest;
 import com.pulseticket.domain.enums.UserRole;
 import com.pulseticket.domain.vo.VisitorVO;
 import com.pulseticket.service.VisitorService;
@@ -36,6 +37,14 @@ public class VisitorController {
     public ApiResult<VisitorVO> create(@Valid @RequestBody CreateVisitorRequest request) {
         Long userId = AuthContext.require().userId();
         return ApiResult.ok(visitorService.createVisitor(userId, request));
+    }
+
+    @Operation(summary = "编辑常用实名出行人信息")
+    @PutMapping("/{visitorId}")
+    public ApiResult<VisitorVO> update(@PathVariable Long visitorId,
+                                       @Valid @RequestBody UpdateVisitorRequest request) {
+        Long userId = AuthContext.require().userId();
+        return ApiResult.ok(visitorService.updateVisitor(userId, visitorId, request));
     }
 
     @Operation(summary = "设为默认出行人")

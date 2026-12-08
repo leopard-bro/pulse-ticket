@@ -71,6 +71,7 @@ public class MultiLevelSpotCacheService {
         List<Long> ids = scenicSpotMapper.selectAllActiveIds();
         for (Long id : ids) {
             spotBloomFilter.add(id);
+            evictSpot(id);
         }
         log.info("Warmed up spot BloomFilter with {} active scenic spot IDs", ids.size());
         return ids.size();

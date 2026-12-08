@@ -2,12 +2,13 @@
 import { ref } from 'vue'
 import type { BakedLightmapState, ModelSlotSnapshot, ModelSlotTransform } from '@/three/types'
 import { useToastStore } from '@/stores/toast'
-import { Box, Check, Copy, Image, Layers, Loader2, RotateCcw, Sliders, Upload, X } from 'lucide-vue-next'
+import { Box, Check, ChevronDown, ChevronUp, Code2, Copy, Image, Layers, Loader2, RotateCcw, Sliders, Upload, X } from 'lucide-vue-next'
 
 const props = defineProps<{
   spotName: string
   slots: ModelSlotSnapshot[]
   bakedLightmap?: BakedLightmapState | null
+  isAdmin?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +26,7 @@ const activeFileSlotId = ref<string | null>(null)
 const glbInputRef = ref<HTMLInputElement | null>(null)
 const hdrInputRef = ref<HTMLInputElement | null>(null)
 const copiedSlotId = ref<string | null>(null)
+const showDevOptions = ref(Boolean(props.isAdmin))
 
 function triggerGlbPicker(slotId: string) {
   activeFileSlotId.value = slotId
@@ -100,7 +102,7 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
 
 <template>
   <div
-    class="fixed top-16 right-3 z-20 w-[340px] sm:w-[376px] max-h-[calc(100vh-5rem)] flex flex-col bg-slate-950/95 backdrop-blur-xl border border-amber-200/35 rounded-2xl shadow-2xl overflow-hidden"
+    class="fixed top-28 xl:top-16 right-3 z-30 w-[332px] sm:w-[372px] max-h-[calc(100vh-8rem)] xl:max-h-[calc(100vh-5rem)] flex flex-col bg-slate-950/95 backdrop-blur-xl border border-amber-200/35 rounded-2xl shadow-2xl overflow-hidden"
   >
     <!-- Hidden Native File Inputs -->
     <input
@@ -126,7 +128,7 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
         </div>
         <div class="min-w-0">
           <h3 class="font-serif text-sm font-bold text-amber-100 truncate">{{ props.spotName }} · 高精模型工坊</h3>
-          <p class="text-[10px] text-slate-400">零 Blender · 支持 Draco 压缩 .glb 自动对齐落地</p>
+          <p class="text-[10px] text-slate-400">支持导入本地 .glb 模型实时替换展品并微调比例与朝向</p>
         </div>
       </div>
       <button
@@ -299,6 +301,7 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
               实时对齐微调
             </span>
             <button
+              v-if="showDevOptions"
               type="button"
               @click="copyManifestJson(slot)"
               class="text-[10px] text-emerald-300 hover:underline"
@@ -358,9 +361,26 @@ function categoryLabel(cat: ModelSlotSnapshot['spec']['category']): string {
       </div>
     </div>
 
-    <!-- Footer Hint -->
-    <div class="px-4 py-2.5 border-t border-white/10 bg-black/25 text-[10px] text-slate-400 leading-relaxed">
-      持久化接入：将 <code class="text-amber-200/90">.glb</code> 放入 <code class="text-amber-200/90">frontend/public/models/</code> 并运行 <code class="text-emerald-300">npm run models:sync</code> 即可自动启用。
+    <!-- Collapsible Developer Mode Footer (hidden by default for regular tourists) -->
+    <div class="border-t border-white/10 bg-black/30">
+      <button
+        type="button"
+        @click="showDevOptions = !showDevOptions"
+        class="w-full px-4 py-2 flex items-center justify-between text-[11px] text-slate-400 hover:text-amber-200 transition"
+      >
+        <span class="inline-flex items-center gap-1.5">
+          <Code2 class="w-3.5 h-3.5" />
+          开发者高级选项
+        </span>
+        <ChevronUp v-if="showDevOptions" class="w-3.5 h-3.5" />
+        <ChevronDown v-else class="w-3.5 h-3.5" />
+      </button>
+      <div
+        v-if="showDevOptions"
+        class="px-4 pb-2.5 text-[10px] text-slate-400 leading-relaxed border-t border-white/5 pt-2"
+      >
+        持久化接入：将 <code class="text-amber-200/90">.glb</code> 放入 <code class="text-amber-200/90">frontend/public/models/</code> 并运行 <code class="text-emerald-300">npm run models:sync</code> 即可自动启用，或在上方展开槽位复制 manifest 参数。
+      </div>
     </div>
   </div>
 </template>

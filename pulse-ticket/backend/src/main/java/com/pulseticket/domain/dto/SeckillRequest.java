@@ -1,14 +1,22 @@
 package com.pulseticket.domain.dto;
 
-import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 @Data
 public class SeckillRequest {
 
-    @NotNull(message = "场次 ID 不能为空")
+    /**
+     * Preferred for 3D virtual attraction digital pass purchase (no date/time slot required).
+     */
+    private Long spotId;
+
+    /**
+     * Optional explicit pool/slot ID (kept for backward compatibility & benchmarks).
+     */
     private Long slotId;
 
-    @NotNull(message = "实名出行人 ID 不能为空")
+    /**
+     * Optional legacy visitor ID. When omitted, purchase is bound directly to the authenticated user account.
+     */
     private Long visitorId;
 }

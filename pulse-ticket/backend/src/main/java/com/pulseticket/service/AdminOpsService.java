@@ -4,12 +4,14 @@ import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
 import com.pulseticket.domain.dto.BatchScheduleSlotsRequest;
 import com.pulseticket.domain.dto.SaveSpotRequest;
+import com.pulseticket.domain.dto.UpdateSpotPassPoolRequest;
 import com.pulseticket.domain.entity.LocalMessage;
 import com.pulseticket.domain.entity.ScenicSpot;
 import com.pulseticket.domain.entity.StockReconcileLog;
 import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.enums.OrderStatus;
 import com.pulseticket.domain.vo.DashboardOverviewVO;
+import com.pulseticket.domain.vo.SpotDetailVO;
 import com.pulseticket.infrastructure.cache.MultiLevelSpotCacheService;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
 import com.pulseticket.infrastructure.mq.ReliableMqProducer;
@@ -41,10 +43,92 @@ public class AdminOpsService {
     private final MultiLevelSpotCacheService spotCacheService;
     private final SeckillStockGate seckillStockGate;
     private final SeckillService seckillService;
+    private final SpotService spotService;
     private final ReliableMqProducer reliableMqProducer;
 
     public List<ScenicSpot> listAllSpots() {
         return scenicSpotMapper.selectAllForAdmin();
+    }
+
+    public List<SpotDetailVO> listSpotPassPools() {
+        List<ScenicSpot> spots = scenicSpotMapper.selectAllForAdmin();
+        if (spots.isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<Long, TicketSlot> poolMap = spotService.loadOrProvisionDigitalPassMap(spots);
+        LocalDateTime now = LocalDateTime.now();
+        return spots.stream()
+                .map(s -> {
+                    TicketSlot pool = poolMap.get(s.getId());
+                    return SpotDetailVO.builder()
+                            .id(s.getId())
+                            .code(s.getCode())
+                            .name(s.getName())
+                            .city(s.getCity())
+                            .address(s.getAddress())
+                            .coverUrl(s.getCoverUrl())
+                            .summary(s.getSummary())
+                            .openHours(s.getOpenHours())
+                            .closedDays(s.getClosedDays())
+                            .basePrice(pool != null ? pool.getPrice() : s.getBasePrice())
+                            .refundDeadlineHours(s.getRefundDeadlineHours())
+                            .status(s.getStatus())
+                            .virtualTourEnabled(VirtualTourService.isSceneReady(s.getCode()))
+                            .passSlotId(pool != null ? pool.getId() : null)
+                            .totalStock(pool != null ? pool.getTotalStock() : 0)
+                            .availableStock(pool != null ? pool.getAvailableStock() : 0)
+                            .saleStartTime(pool != null ? pool.getSaleStartTime() : null)
+                            .saleStatus(pool != null ? pool.getSaleStatus() : 0)
+                            .bookable(pool != null && SpotService.isSlotBookable(pool, now))
+                            .build();
+                })
+                .toList();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public SpotDetailVO updateSpotPassPool(Long spotId, UpdateSpotPassPoolRequest req) {
+        ScenicSpot spot = scenicSpotMapper.selectById(spotId);
+        if (spot == null) {
+            throw new BizException(ErrorCode.SPOT_NOT_FOUND);
+        }
+        TicketSlot pool = spotService.ensureDigitalPassSlot(spot);
+        int activeOrders = ticketOrderMapper.countActiveBySlotId(pool.getId());
+        if (req.getTotalStock() < activeOrders) {
+            throw new BizException(ErrorCode.BAD_REQUEST,
+                    "总放票量不能低于当前已售/锁定有效订单数（" + activeOrders + "）");
+        }
+        int newAvailable = req.getTotalStock() - activeOrders;
+        pool.setTotalStock(req.getTotalStock());
+        pool.setAvailableStock(newAvailable);
+        pool.setPrice(req.getPrice());
+        pool.setSaleStartTime(req.getSaleStartTime() != null
+                ? req.getSaleStartTime()
+                : LocalDateTime.now().minusMinutes(5));
+        pool.setSaleStatus(req.getSaleStatus() != null ? req.getSaleStatus() : 1);
+        ticketSlotMapper.updatePassPool(pool);
+
+        // Keep scenic spot base_price consistent and refresh multi-level & Redis stock caches
+        spot.setBasePrice(req.getPrice());
+        scenicSpotMapper.update(spot);
+        spotCacheService.evictSpot(spotId);
+        seckillService.evictSlotMetaCache(pool.getId());
+        seckillService.warmupSlot(pool.getId());
+
+        return SpotDetailVO.builder()
+                .id(spot.getId())
+                .code(spot.getCode())
+                .name(spot.getName())
+                .city(spot.getCity())
+                .basePrice(pool.getPrice())
+                .status(spot.getStatus())
+                .virtualTourEnabled(VirtualTourService.isSceneReady(spot.getCode()))
+                .passSlotId(pool.getId())
+                .totalStock(pool.getTotalStock())
+                .availableStock(pool.getAvailableStock())
+                .saleStartTime(pool.getSaleStartTime())
+                .saleStatus(pool.getSaleStatus())
+                .bookable(SpotService.isSlotBookable(pool, LocalDateTime.now()))
+                .build();
     }
 
     @Transactional(rollbackFor = Exception.class)

@@ -23,7 +23,13 @@ public interface TicketSlotMapper {
                                     @Param("playDate") LocalDate playDate,
                                     @Param("timeSlot") Integer timeSlot);
 
+    TicketSlot selectDigitalPassSlotBySpotId(@Param("spotId") Long spotId);
+
+    List<TicketSlot> selectDigitalPassSlotsBySpotIds(@Param("spotIds") Collection<Long> spotIds);
+
     int insert(TicketSlot slot);
+
+    int updatePassPool(TicketSlot slot);
 
     int deductStock(@Param("slotId") Long slotId);
 

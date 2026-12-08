@@ -4,6 +4,7 @@ import lombok.Getter;
 
 @Getter
 public enum TimeSlot {
+    DIGITAL_PASS(0, "3D 虚拟参观通票（不限时段）"),
     MORNING(1, "上午场 (08:30-12:00)"),
     AFTERNOON(2, "下午场 (12:30-16:30)");
 

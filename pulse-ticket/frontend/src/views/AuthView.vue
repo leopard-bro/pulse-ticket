@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { Ticket, Sparkles, ArrowLeft } from 'lucide-vue-next'
+import { Ticket, Sparkles, ArrowLeft, Eye, EyeOff } from 'lucide-vue-next'
+import { validatePhone } from '@/utils/validation'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,6 +14,8 @@ const toast = useToastStore()
 
 const mode = ref<'login' | 'register'>('login')
 const submitting = ref(false)
+const showLoginPassword = ref(false)
+const showRegisterPassword = ref(false)
 
 const loginForm = reactive({
   username: 'demo',
@@ -23,9 +26,7 @@ const registerForm = reactive({
   username: '',
   password: '',
   nickname: '',
-  phone: '',
-  realName: '',
-  idCard: ''
+  phone: ''
 })
 
 function fillDemo(username: string) {
@@ -43,7 +44,7 @@ async function handleLogin() {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     if (redirect) {
       router.push(redirect)
-    } else if (res.user.role === 'ADMIN' || res.user.role === 'GATE_STAFF') {
+    } else if (res.user.role === 'ADMIN') {
       router.push('/admin')
     } else {
       router.push('/')
@@ -56,12 +57,18 @@ async function handleLogin() {
 }
 
 async function handleRegister() {
+  const phoneErr = validatePhone(registerForm.phone, false)
+  if (phoneErr) {
+    toast.error(phoneErr)
+    return
+  }
   submitting.value = true
   try {
     const res = await authApi.register(registerForm)
     auth.setSession(res)
     toast.success('注册成功，已自动登录')
-    router.push('/')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    router.push(redirect || '/')
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : '注册失败')
   } finally {
@@ -87,7 +94,7 @@ async function handleRegister() {
             </div>
             <div>
               <h1 class="font-serif text-xl font-bold tracking-wide">脉票 · PulseTicket</h1>
-              <p class="text-xs text-slate-200 mt-0.5">实名分时预约 · 高并发防超卖文旅票务平台</p>
+              <p class="text-xs text-slate-200 mt-0.5">高并发 3D 虚拟文旅票务平台</p>
             </div>
           </div>
         </div>
@@ -126,13 +133,24 @@ async function handleRegister() {
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1.5">密码</label>
-              <input
-                v-model="loginForm.password"
-                type="password"
-                required
-                placeholder="请输入密码"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:ring-2 focus:ring-cinnabar-500/30 focus:border-cinnabar-500"
-              />
+              <div class="relative">
+                <input
+                  v-model="loginForm.password"
+                  :type="showLoginPassword ? 'text' : 'password'"
+                  required
+                  placeholder="请输入密码"
+                  class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:ring-2 focus:ring-cinnabar-500/30 focus:border-cinnabar-500"
+                />
+                <button
+                  type="button"
+                  @click="showLoginPassword = !showLoginPassword"
+                  :aria-label="showLoginPassword ? '隐藏密码' : '显示密码'"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-ink-800 transition"
+                >
+                  <EyeOff v-if="showLoginPassword" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <button
@@ -143,42 +161,34 @@ async function handleRegister() {
               {{ submitting ? '登录中...' : '立即登录' }}
             </button>
 
-            <!-- Quick Demo Account Switcher -->
+            <!-- Quick Demo Account Switcher (2 roles: USER & ADMIN) -->
             <div class="pt-4 border-t border-ivory-200">
               <div class="flex items-center gap-1.5 text-xs text-slate-500 mb-2.5">
                 <Sparkles class="w-3.5 h-3.5 text-amber-500" />
                 一键填入内置演示账号（默认密码：Pulse@2026）
               </div>
-              <div class="grid grid-cols-3 gap-2">
+              <div class="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   @click="fillDemo('demo')"
-                  class="px-2.5 py-2 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-cinnabar-500 hover:bg-cinnabar-50 text-xs transition"
+                  class="px-3 py-2.5 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-cinnabar-500 hover:bg-cinnabar-50 text-xs transition"
                 >
                   <div class="font-semibold text-ink-900">游客 demo</div>
-                  <div class="text-[10px] text-slate-500">USER</div>
-                </button>
-                <button
-                  type="button"
-                  @click="fillDemo('gate01')"
-                  class="px-2.5 py-2 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-cinnabar-500 hover:bg-cinnabar-50 text-xs transition"
-                >
-                  <div class="font-semibold text-ink-900">检票 gate01</div>
-                  <div class="text-[10px] text-slate-500">GATE_STAFF</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">购票与 3D 参观体验</div>
                 </button>
                 <button
                   type="button"
                   @click="fillDemo('admin')"
-                  class="px-2.5 py-2 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-cinnabar-500 hover:bg-cinnabar-50 text-xs transition"
+                  class="px-3 py-2.5 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-cinnabar-500 hover:bg-cinnabar-50 text-xs transition"
                 >
-                  <div class="font-semibold text-ink-900">管理 admin</div>
-                  <div class="text-[10px] text-slate-500">ADMIN</div>
+                  <div class="font-semibold text-ink-900">管理员 admin</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">放票、对账与系统监控</div>
                 </button>
               </div>
             </div>
           </form>
 
-          <!-- Register Form -->
+          <!-- Register Form (Account-only, no third-party ID card needed) -->
           <form v-else @submit.prevent="handleRegister" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-3">
               <div>
@@ -201,38 +211,37 @@ async function handleRegister() {
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">登录密码 *</label>
-              <input
-                v-model="registerForm.password"
-                type="password"
-                required
-                minlength="6"
-                placeholder="至少 6 位"
-                class="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-cinnabar-500"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-slate-600 mb-1">手机号</label>
-              <input
-                v-model="registerForm.phone"
-                placeholder="11 位大陆手机号（选填）"
-                class="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-cinnabar-500"
-              />
-            </div>
-            <div class="pt-2 border-t border-ivory-200">
-              <p class="text-[11px] text-slate-500 mb-2">可选：同步绑定默认实名出行人（证件号经加盐 SHA-256 脱敏存储）</p>
-              <div class="grid grid-cols-2 gap-3">
+              <div class="relative">
                 <input
-                  v-model="registerForm.realName"
-                  placeholder="真实姓名"
-                  class="px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-cinnabar-500"
+                  v-model="registerForm.password"
+                  :type="showRegisterPassword ? 'text' : 'password'"
+                  required
+                  minlength="6"
+                  placeholder="至少 6 位"
+                  class="w-full pl-3 pr-10 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-cinnabar-500"
                 />
-                <input
-                  v-model="registerForm.idCard"
-                  placeholder="18 位身份证号"
-                  class="px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-cinnabar-500"
-                />
+                <button
+                  type="button"
+                  @click="showRegisterPassword = !showRegisterPassword"
+                  :aria-label="showRegisterPassword ? '隐藏密码' : '显示密码'"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-ink-800 transition"
+                >
+                  <EyeOff v-if="showRegisterPassword" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
               </div>
             </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">手机号（选填）</label>
+              <input
+                v-model="registerForm.phone"
+                placeholder="11 位大陆手机号"
+                class="w-full px-3 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-sm focus:outline-none focus:border-cinnabar-500"
+              />
+            </div>
+            <p class="text-[11px] text-slate-500">
+              注册后即可使用当前账号直接购买/领取 3D 虚拟参观门票，无需填写他人身份信息。
+            </p>
             <button
               type="submit"
               :disabled="submitting"

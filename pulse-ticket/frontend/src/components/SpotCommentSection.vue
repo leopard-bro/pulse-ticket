@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { spotInteractionApi } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { useConfirmStore } from '@/stores/confirm'
+import { formatDateTime } from '@/utils/datetime'
 import type { SpotCommentVO } from '@/types/api'
 import {
   MessageSquare,
@@ -27,6 +29,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
+const confirm = useConfirmStore()
 
 const sort = ref<'latest' | 'hot'>('latest')
 const page = ref(1)
@@ -174,8 +177,15 @@ async function handleToggleCommentLike(item: SpotCommentVO) {
 }
 
 async function handleDelete(item: SpotCommentVO) {
-  const tip = item.parentId === 0 ? '确定删除这条评价（及其下属回复）吗？' : '确定删除这条回复吗？'
-  if (!window.confirm(tip)) return
+  const isRoot = item.parentId === 0
+  const accepted = await confirm.open({
+    title: isRoot ? '删除游览评价' : '删除评论回复',
+    message: isRoot ? '确定要删除这条评价及其下属回复吗？' : '确定要删除这条回复吗？',
+    detail: '删除后无法恢复。',
+    confirmText: '确认删除',
+    tone: 'danger'
+  })
+  if (!accepted) return
   try {
     await spotInteractionApi.deleteComment(props.spotId, item.id)
     toast.success('评论已删除')
@@ -186,8 +196,7 @@ async function handleDelete(item: SpotCommentVO) {
 }
 
 function formatTime(raw: string): string {
-  if (!raw) return ''
-  return raw.replace('T', ' ').slice(0, 16)
+  return formatDateTime(raw, false)
 }
 
 function roleTag(role: string): string {
@@ -221,7 +230,7 @@ onMounted(loadComments)
             </span>
             <span v-else>暂无评分</span>
             <span>·</span>
-            <span>实名购票核销游客发表评价自动点亮认证徽章</span>
+            <span>已购票游客发表评价自动点亮认证徽章</span>
           </div>
         </div>
       </div>
@@ -280,7 +289,7 @@ onMounted(loadComments)
         v-model="content"
         rows="3"
         maxlength="500"
-        placeholder="分享您的展馆参观攻略、必看文物或预约入园体验..."
+        placeholder="分享您的 3D 展馆漫游攻略、必看文物或线上参观体验..."
         class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-white text-sm text-ink-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cinnabar-500/25 focus:border-cinnabar-500 resize-none"
       ></textarea>
 

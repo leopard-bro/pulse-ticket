@@ -25,12 +25,21 @@ export class ApiError extends Error {
   }
 }
 
+function sanitizeErrorMessage(message: string): string {
+  // Strip raw Bean Validation field prefixes like "idCard: 身份证号需为 18 位有效格式"
+  return message
+    .split(/;\s*/)
+    .map((part) => part.replace(/^[a-zA-Z0-9_.]+\s*:\s*/, '').trim())
+    .filter(Boolean)
+    .join('；')
+}
+
 export async function unwrap<T>(promise: Promise<{ data: ApiResult<T> }>): Promise<T> {
   try {
     const res = await promise
     const body = res.data
     if (body.code !== 0) {
-      throw new ApiError(body.code, body.message || '请求失败', body.traceId)
+      throw new ApiError(body.code, sanitizeErrorMessage(body.message || '请求失败'), body.traceId)
     }
     return body.data
   } catch (err) {
@@ -44,7 +53,11 @@ export async function unwrap<T>(promise: Promise<{ data: ApiResult<T> }>): Promi
         localStorage.removeItem('pt_token')
         localStorage.removeItem('pt_user')
       }
-      throw new ApiError(respData.code ?? axiosErr.response?.status ?? 500, respData.message, respData.traceId)
+      throw new ApiError(
+        respData.code ?? axiosErr.response?.status ?? 500,
+        sanitizeErrorMessage(respData.message),
+        respData.traceId
+      )
     }
     throw new ApiError(500, axiosErr.message || '网络连接异常，请检查后端服务是否启动')
   }

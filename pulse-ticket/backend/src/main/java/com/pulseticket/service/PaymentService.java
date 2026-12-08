@@ -10,6 +10,7 @@ import com.pulseticket.domain.entity.*;
 import com.pulseticket.domain.enums.OrderStatus;
 import com.pulseticket.domain.enums.PayStatus;
 import com.pulseticket.domain.enums.TicketStatus;
+import com.pulseticket.domain.enums.TimeSlot;
 import com.pulseticket.domain.vo.ETicketVO;
 import com.pulseticket.domain.vo.PaymentCashierVO;
 import com.pulseticket.infrastructure.cache.SeckillStockGate;
@@ -31,6 +32,7 @@ public class PaymentService {
     private final TicketSlotMapper ticketSlotMapper;
     private final ScenicSpotMapper scenicSpotMapper;
     private final VisitorMapper visitorMapper;
+    private final UserMapper userMapper;
     private final PaymentRecordMapper paymentRecordMapper;
     private final ETicketMapper eTicketMapper;
     private final ETicketService eTicketService;
@@ -135,7 +137,19 @@ public class PaymentService {
         TicketOrder order = ticketOrderMapper.selectByOrderNo(req.getOrderNo());
         TicketSlot slot = ticketSlotMapper.selectById(order.getSlotId());
         ScenicSpot spot = scenicSpotMapper.selectById(order.getSpotId());
-        Visitor visitor = visitorMapper.selectByIdAndUserId(order.getVisitorId(), order.getUserId());
+        String holderBadge;
+        if (slot != null && Integer.valueOf(TimeSlot.DIGITAL_PASS.getCode()).equals(slot.getTimeSlot())) {
+            User account = userMapper.selectById(order.getUserId());
+            holderBadge = account != null ? "@" + account.getUsername() : "";
+        } else {
+            Visitor visitor = visitorMapper.selectByIdAndUserId(order.getVisitorId(), order.getUserId());
+            if (visitor != null) {
+                holderBadge = visitor.getIdCardMasked();
+            } else {
+                User account = userMapper.selectById(order.getUserId());
+                holderBadge = account != null ? "@" + account.getUsername() : "";
+            }
+        }
 
         String ticketCode = generateTicketCode();
         ETicket ticket = ETicket.builder()
@@ -145,7 +159,7 @@ public class PaymentService {
                 .spotId(order.getSpotId())
                 .slotId(order.getSlotId())
                 .visitorName(order.getVisitorName())
-                .idCardMasked(visitor != null ? visitor.getIdCardMasked() : "****")
+                .idCardMasked(holderBadge)
                 .playDate(slot.getPlayDate())
                 .timeSlot(slot.getTimeSlot())
                 .ticketStatus(TicketStatus.UNUSED.getCode())
@@ -205,6 +219,10 @@ public class PaymentService {
         ScenicSpot spot = scenicSpotMapper.selectById(order.getSpotId());
         TicketSlot slot = ticketSlotMapper.selectById(order.getSlotId());
         if (spot == null || slot == null || spot.getRefundDeadlineHours() == null || spot.getRefundDeadlineHours() <= 0) {
+            return;
+        }
+        // Unlimited-time 3D digital passes can be refunded anytime
+        if (Integer.valueOf(TimeSlot.DIGITAL_PASS.getCode()).equals(slot.getTimeSlot())) {
             return;
         }
         int startHour = Integer.valueOf(2).equals(slot.getTimeSlot()) ? 12 : 8;

@@ -72,6 +72,38 @@ class AuthVisitorSpotIntegrationTest {
                 .andExpect(jsonPath("$.data[0].default").value(true))
                 .andReturn();
 
+        // 3b. Edit visitor realName & phone while keeping masked ID card unchanged
+        long visitorId = objectMapper.readTree(listVisitorsRes.getResponse().getContentAsString())
+                .path("data").get(0).path("id").asLong();
+        String updateVisitorPayload = """
+                {
+                  "realName": "张三丰",
+                  "phone": "13911112222"
+                }
+                """;
+        mockMvc.perform(put("/api/v1/visitors/" + visitorId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateVisitorPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.realName").value("张三丰"))
+                .andExpect(jsonPath("$.data.idCardMasked").value("1101**********1234"))
+                .andExpect(jsonPath("$.data.phoneMasked").value("139****2222"));
+
+        // 3c. Invalid ID card validation message should not expose raw field prefix
+        String badVisitorPayload = """
+                {
+                  "realName": "李四",
+                  "idCard": "12345"
+                }
+                """;
+        mockMvc.perform(post("/api/v1/visitors")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(badVisitorPayload))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("身份证号需为 18 位有效格式"));
+
         // 4. Duplicate ID card for same user should return 409 Conflict
         String dupVisitorPayload = """
                 {

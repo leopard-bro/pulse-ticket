@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import PortalLayout from '@/layouts/PortalLayout.vue'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 
@@ -43,24 +44,25 @@ const router = createRouter({
           meta: { requiresAuth: true },
           component: () => import('@/views/portal/OrdersView.vue')
         },
+        // Compatibility redirects for legacy routes
         {
           path: 'tickets',
           name: 'tickets',
           meta: { requiresAuth: true },
-          component: () => import('@/views/portal/TicketsView.vue')
+          redirect: { path: '/orders', query: { status: '1', expand: 'first' } }
         },
         {
           path: 'visitors',
           name: 'visitors',
           meta: { requiresAuth: true },
-          component: () => import('@/views/portal/VisitorsView.vue')
+          redirect: { path: '/orders' }
         }
       ]
     },
     {
       path: '/admin',
       component: AdminLayout,
-      meta: { requiresAuth: true, roles: ['ADMIN', 'GATE_STAFF'] },
+      meta: { requiresAuth: true, roles: ['ADMIN'] },
       children: [
         {
           path: '',
@@ -73,17 +75,18 @@ const router = createRouter({
           meta: { roles: ['ADMIN'] },
           component: () => import('@/views/admin/SpotScheduleView.vue')
         },
-        {
-          path: 'gate',
-          name: 'admin-gate',
-          meta: { roles: ['ADMIN', 'GATE_STAFF'] },
-          component: () => import('@/views/admin/GateCheckInView.vue')
-        },
+        // Compatibility redirects for removed legacy admin routes
         {
           path: 'monitor',
           name: 'admin-monitor',
           meta: { roles: ['ADMIN'] },
-          component: () => import('@/views/admin/ReconcileMonitorView.vue')
+          redirect: { path: '/admin', hash: '#monitor' }
+        },
+        {
+          path: 'gate',
+          name: 'admin-gate',
+          meta: { roles: ['ADMIN'] },
+          redirect: { path: '/admin' }
         }
       ]
     }
@@ -92,6 +95,7 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
+  const toast = useToastStore()
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
@@ -99,6 +103,7 @@ router.beforeEach((to) => {
   if (requiredRoles && requiredRoles.length > 0) {
     const role = auth.user?.role
     if (!role || !requiredRoles.includes(role)) {
+      toast.error('当前账号无权访问该页面')
       return { name: 'home' }
     }
   }

@@ -78,7 +78,7 @@ public class GlobalExceptionHandler {
     }
 
     private String formatFieldError(FieldError err) {
-        return err.getField() + ": " + (err.getDefaultMessage() == null ? "格式错误" : err.getDefaultMessage());
+        return err.getDefaultMessage() == null ? "参数格式不正确" : err.getDefaultMessage();
     }
 
     private HttpStatus mapHttpStatus(ErrorCode ec) {

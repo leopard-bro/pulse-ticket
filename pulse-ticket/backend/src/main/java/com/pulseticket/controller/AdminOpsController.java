@@ -5,12 +5,14 @@ import com.pulseticket.common.security.AuthContext;
 import com.pulseticket.common.security.RequireRole;
 import com.pulseticket.domain.dto.BatchScheduleSlotsRequest;
 import com.pulseticket.domain.dto.SaveSpotRequest;
+import com.pulseticket.domain.dto.UpdateSpotPassPoolRequest;
 import com.pulseticket.domain.entity.LocalMessage;
 import com.pulseticket.domain.entity.ScenicSpot;
 import com.pulseticket.domain.entity.StockReconcileLog;
 import com.pulseticket.domain.entity.TicketSlot;
 import com.pulseticket.domain.enums.UserRole;
 import com.pulseticket.domain.vo.DashboardOverviewVO;
+import com.pulseticket.domain.vo.SpotDetailVO;
 import com.pulseticket.service.AdminOpsService;
 import com.pulseticket.service.SeckillService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +45,19 @@ public class AdminOpsController {
     @GetMapping("/spots")
     public ApiResult<List<ScenicSpot>> listAllSpots() {
         return ApiResult.ok(adminOpsService.listAllSpots());
+    }
+
+    @Operation(summary = "查询全部 3D 景区数字票池配置与实时余票")
+    @GetMapping("/pass-pools")
+    public ApiResult<List<SpotDetailVO>> listSpotPassPools() {
+        return ApiResult.ok(adminOpsService.listSpotPassPools());
+    }
+
+    @Operation(summary = "更新指定景区的 3D 数字票池（总量、票价、整点开售时间）并自动同步 Redis 缓存")
+    @PutMapping("/spots/{spotId}/pass-pool")
+    public ApiResult<SpotDetailVO> updateSpotPassPool(@PathVariable Long spotId,
+                                                      @Valid @RequestBody UpdateSpotPassPoolRequest request) {
+        return ApiResult.ok(adminOpsService.updateSpotPassPool(spotId, request));
     }
 
     @Operation(summary = "新增景区并同步注册布隆过滤器")

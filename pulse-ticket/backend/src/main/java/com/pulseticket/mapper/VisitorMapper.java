@@ -17,6 +17,8 @@ public interface VisitorMapper {
 
     int insert(Visitor visitor);
 
+    int updateVisitor(Visitor visitor);
+
     int clearDefaultByUserId(@Param("userId") Long userId);
 
     int markDefault(@Param("id") Long id, @Param("userId") Long userId);

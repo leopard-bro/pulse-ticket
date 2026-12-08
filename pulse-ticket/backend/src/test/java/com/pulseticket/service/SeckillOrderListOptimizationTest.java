@@ -1,6 +1,7 @@
 package com.pulseticket.service;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.pulseticket.common.IdCardCryptoUtil;
 import com.pulseticket.common.SnowflakeIdGenerator;
 import com.pulseticket.config.PulseTicketProperties;
 import com.pulseticket.domain.entity.ScenicSpot;
@@ -14,6 +15,7 @@ import com.pulseticket.infrastructure.mq.ReliableMqProducer;
 import com.pulseticket.mapper.ScenicSpotMapper;
 import com.pulseticket.mapper.TicketOrderMapper;
 import com.pulseticket.mapper.TicketSlotMapper;
+import com.pulseticket.mapper.UserMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +44,8 @@ class SeckillOrderListOptimizationTest {
     @Mock
     private VisitorService visitorService;
     @Mock
+    private UserMapper userMapper;
+    @Mock
     private TicketSlotMapper ticketSlotMapper;
     @Mock
     private TicketOrderMapper ticketOrderMapper;
@@ -60,8 +64,11 @@ class SeckillOrderListOptimizationTest {
 
     @BeforeEach
     void setUp() {
+        PulseTicketProperties props = new PulseTicketProperties();
         seckillService = new SeckillService(
                 visitorService,
+                userMapper,
+                new IdCardCryptoUtil(props),
                 ticketSlotMapper,
                 ticketOrderMapper,
                 scenicSpotMapper,
@@ -69,7 +76,7 @@ class SeckillOrderListOptimizationTest {
                 spotCacheService,
                 snowflakeIdGenerator,
                 reliableMqProducer,
-                new PulseTicketProperties(),
+                props,
                 Caffeine.newBuilder().build()
         );
     }

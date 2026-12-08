@@ -97,7 +97,7 @@ onUnmounted(() => {
       </div>
       <h1 class="font-serif text-2xl font-bold text-ink-900">出票成功！</h1>
       <p class="text-sm text-slate-600 mt-1">
-        模拟支付网关异步回调 HMAC-SHA256 验签已通过，已为您签发实名电子入园凭证
+        模拟支付网关异步回调 HMAC-SHA256 验签已通过，已为您签发 3D 虚拟参观数字门票
       </p>
 
       <div class="mt-6 inline-block">
@@ -108,7 +108,7 @@ onUnmounted(() => {
         {{ issuedTicket.ticketCode }}
       </div>
       <div class="mt-2 text-xs text-slate-500">
-        {{ issuedTicket.spotName }} · {{ issuedTicket.playDate }} {{ issuedTicket.timeSlotLabel }} · {{ issuedTicket.visitorName }}
+        {{ issuedTicket.spotName }} · 3D 虚拟参观通票（不限时段） · 持票账号：{{ issuedTicket.visitorName }}
       </div>
 
       <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -121,17 +121,17 @@ onUnmounted(() => {
           立即进入 3D 虚拟景点
         </button>
         <button
-          @click="router.push('/tickets')"
+          @click="router.push({ path: '/orders', query: { highlight: issuedTicket.orderNo } })"
           class="px-5 py-2.5 rounded-xl bg-cinnabar-600 text-white text-sm font-semibold hover:bg-cinnabar-700 inline-flex items-center gap-1.5"
         >
-          打开电子票夹
+          查看我的门票
           <ArrowRight class="w-4 h-4" />
         </button>
         <button
-          @click="router.push('/orders')"
+          @click="router.push('/')"
           class="px-5 py-2.5 rounded-xl border border-ivory-300 text-slate-700 text-sm hover:bg-ivory-100"
         >
-          查看订单详情
+          返回景区大厅
         </button>
       </div>
     </div>
@@ -157,11 +157,13 @@ onUnmounted(() => {
             <span class="font-semibold text-ink-900">{{ order.spotName }}</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">游览场次</span>
-            <span class="text-ink-900 tabular-nums">{{ order.playDate }} {{ order.timeSlotLabel }}</span>
+            <span class="text-slate-500">门票类型</span>
+            <span class="text-ink-900">
+              {{ order.timeSlot === 0 ? '3D 虚拟参观通票（不限时段）' : `${order.playDate} ${order.timeSlotLabel}` }}
+            </span>
           </div>
           <div class="flex justify-between">
-            <span class="text-slate-500">实名出行人</span>
+            <span class="text-slate-500">持票账号</span>
             <span class="text-ink-900">{{ order.visitorName }}</span>
           </div>
           <div class="flex justify-between pt-2 border-t border-ivory-300 items-baseline">

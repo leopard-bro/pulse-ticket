@@ -1256,7 +1256,7 @@ export function createSanxingduiScene(
   const bakedBronzePbr = track(createBronzePatinaPbr(1, 1))
   const bakedGoldPbr = track(createHammeredGoldPbr(1, 1))
 
-  void loadBakedLightmapHall({
+  const bakedPromise = loadBakedLightmapHall({
     glbUrl: '/models/baked/sanxingdui-hall.glb',
     lightMapUrl: '/models/baked/sanxingdui-hall-lightmap.webp',
     initialIntensity: bakedState.intensity,
@@ -1366,7 +1366,8 @@ export function createSanxingduiScene(
     }
   }
 
-  void slotManager.loadFromManifest('SANXINGDUI_MUSEUM')
+  const manifestPromise = slotManager.loadFromManifest('SANXINGDUI_MUSEUM')
+  const whenReady = Promise.allSettled([bakedPromise, manifestPromise]).then(() => undefined)
 
   // ===== 17. Per-frame Ambient Animations =====
   const update = (delta: number, elapsed: number) => {
@@ -1415,6 +1416,7 @@ export function createSanxingduiScene(
     zones,
     slotController: slotManager,
     bakedLightmap: bakedLightmapController,
+    whenReady,
     getGroundHeight,
     getZoneName,
     applyLighting,

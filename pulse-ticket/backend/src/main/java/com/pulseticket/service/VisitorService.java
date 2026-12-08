@@ -5,6 +5,7 @@ import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
 import com.pulseticket.common.IdCardCryptoUtil;
 import com.pulseticket.domain.dto.CreateVisitorRequest;
+import com.pulseticket.domain.dto.UpdateVisitorRequest;
 import com.pulseticket.domain.entity.Visitor;
 import com.pulseticket.domain.vo.VisitorVO;
 import com.pulseticket.mapper.VisitorMapper;
@@ -58,6 +59,48 @@ public class VisitorService {
                 .build();
         visitorMapper.insert(visitor);
         return toVO(visitor);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public VisitorVO updateVisitor(Long userId, Long visitorId, UpdateVisitorRequest req) {
+        Visitor existing = visitorMapper.selectByIdAndUserId(visitorId, userId);
+        if (existing == null) {
+            throw new BizException(ErrorCode.VISITOR_NOT_FOUND);
+        }
+
+        String nextIdCardMasked = existing.getIdCardMasked();
+        String nextIdCardHash = existing.getIdCardHash();
+        if (req.getIdCard() != null && !req.getIdCard().isBlank()) {
+            String newHash = idCardCryptoUtil.hashIdCard(req.getIdCard());
+            Visitor conflict = visitorMapper.selectByUserIdAndIdCardHash(userId, newHash);
+            if (conflict != null && !conflict.getId().equals(visitorId)) {
+                throw new BizException(ErrorCode.VISITOR_ALREADY_EXISTS);
+            }
+            nextIdCardHash = newHash;
+            nextIdCardMasked = idCardCryptoUtil.maskIdCard(req.getIdCard());
+        }
+
+        String nextPhoneMasked = existing.getPhoneMasked();
+        if (req.getPhone() != null && !req.getPhone().isBlank()) {
+            nextPhoneMasked = idCardCryptoUtil.maskPhone(req.getPhone());
+        }
+
+        int nextIsDefault = existing.getIsDefault() != null ? existing.getIsDefault() : 0;
+        if (Boolean.TRUE.equals(req.getIsDefault())) {
+            visitorMapper.clearDefaultByUserId(userId);
+            nextIsDefault = 1;
+        } else if (Boolean.FALSE.equals(req.getIsDefault())) {
+            nextIsDefault = 0;
+        }
+
+        existing.setRealName(req.getRealName().trim());
+        existing.setIdCardMasked(nextIdCardMasked);
+        existing.setIdCardHash(nextIdCardHash);
+        existing.setPhoneMasked(nextPhoneMasked);
+        existing.setIsDefault(nextIsDefault);
+        visitorMapper.updateVisitor(existing);
+        visitorL1Cache.invalidate(cacheKey(userId, visitorId));
+        return toVO(existing);
     }
 
     @Transactional(rollbackFor = Exception.class)

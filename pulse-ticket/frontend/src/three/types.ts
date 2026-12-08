@@ -124,6 +124,8 @@ export interface VirtualSceneHandle {
   zones: ZoneLabel[]
   slotController?: ModelSlotController
   bakedLightmap?: BakedLightmapController
+  /** Resolves once initial Cycles baked hall & manifest GLB models have finished loading. */
+  whenReady?: Promise<void>
   getGroundHeight: (x: number, z: number) => number
   getZoneName: (x: number, z: number) => string
   applyLighting: (preset: LightingPreset) => void

@@ -28,6 +28,16 @@
         VALUES (#{userId}, #{realName}, #{idCardMasked}, #{idCardHash}, #{phoneMasked}, #{isDefault})
     </insert>
 
+    <update id="updateVisitor" parameterType="com.pulseticket.domain.entity.Visitor">
+        UPDATE t_visitor
+        SET real_name = #{realName},
+            id_card_masked = #{idCardMasked},
+            id_card_hash = #{idCardHash},
+            phone_masked = #{phoneMasked},
+            is_default = #{isDefault}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
     <update id="clearDefaultByUserId">
         UPDATE t_visitor SET is_default = 0 WHERE user_id = #{userId} AND is_default = 1
     </update>

@@ -1,204 +1,253 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { adminApi, spotApi } from '@/api/endpoints'
+import { adminApi } from '@/api/endpoints'
 import { useToastStore } from '@/stores/toast'
-import type { SlotAvailabilityVO, SpotDetailVO } from '@/types/api'
-import { Flame, CalendarPlus, CheckCircle2, ShieldCheck } from 'lucide-vue-next'
+import type { SpotDetailVO } from '@/types/api'
+import { Ticket, CheckCircle2, ShieldCheck, RefreshCw, Compass } from 'lucide-vue-next'
 
 const toast = useToastStore()
-const spots = ref<SpotDetailVO[]>([])
+const pools = ref<SpotDetailVO[]>([])
 const selectedSpotId = ref<number>(1)
-const slots = ref<SlotAvailabilityVO[]>([])
-const loadingSlots = ref(false)
-const scheduling = ref(false)
+const loading = ref(true)
+const saving = ref(false)
 
-const today = new Date()
-const plusDays = (n: number) => {
-  const d = new Date(today.getTime() + n * 86400000)
-  return d.toISOString().slice(0, 10)
-}
-
-const batchForm = reactive({
-  startDate: plusDays(1),
-  endDate: plusDays(7),
+const form = reactive({
   totalStock: 200,
-  autoWarmup: true
+  price: 60,
+  saleStartTime: '',
+  saleStatus: 1
 })
 
-async function loadSpots() {
-  try {
-    spots.value = await adminApi.listAllSpots()
-    if (spots.value.length > 0 && !spots.value.some((s) => s.id === selectedSpotId.value)) {
-      selectedSpotId.value = spots.value[0].id
-    }
-    await loadSlots()
-  } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '加载景区失败')
+function syncFormFromSpot(spot: SpotDetailVO | undefined) {
+  if (!spot) return
+  selectedSpotId.value = spot.id
+  form.totalStock = spot.totalStock ?? 200
+  form.price = Number(spot.basePrice ?? 0)
+  form.saleStatus = spot.saleStatus ?? 1
+  if (spot.saleStartTime) {
+    const startMs = new Date(spot.saleStartTime.replace(' ', 'T')).getTime()
+    // Only prefill datetime-local when saleStartTime is in the future (countdown mode)
+    form.saleStartTime = startMs > Date.now() ? spot.saleStartTime.replace(' ', 'T').slice(0, 16) : ''
+  } else {
+    form.saleStartTime = ''
   }
 }
 
-async function loadSlots() {
-  if (!selectedSpotId.value) return
-  loadingSlots.value = true
+async function loadPools() {
+  loading.value = true
   try {
-    slots.value = await spotApi.slots(selectedSpotId.value, {
-      startDate: plusDays(0),
-      endDate: plusDays(14)
-    })
+    pools.value = await adminApi.listPassPools()
+    const current = pools.value.find((p) => p.id === selectedSpotId.value) || pools.value[0]
+    syncFormFromSpot(current)
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '加载场次失败')
+    toast.error(e instanceof Error ? e.message : '加载景点票池失败')
   } finally {
-    loadingSlots.value = false
+    loading.value = false
   }
 }
 
-async function handleBatchSchedule() {
-  scheduling.value = true
+function handleSpotSelectChange() {
+  const matched = pools.value.find((p) => p.id === selectedSpotId.value)
+  syncFormFromSpot(matched)
+}
+
+async function handleSavePool() {
+  saving.value = true
   try {
-    const res = await adminApi.batchScheduleSlots({
-      spotId: selectedSpotId.value,
-      startDate: batchForm.startDate,
-      endDate: batchForm.endDate,
-      totalStock: batchForm.totalStock,
-      autoWarmup: batchForm.autoWarmup
+    const normalizedSaleStart = form.saleStartTime
+      ? form.saleStartTime.length === 16
+        ? `${form.saleStartTime}:00`
+        : form.saleStartTime
+      : undefined
+
+    const updated = await adminApi.updatePassPool(selectedSpotId.value, {
+      totalStock: form.totalStock,
+      price: form.price,
+      saleStartTime: normalizedSaleStart,
+      saleStatus: form.saleStatus
     })
-    toast.success(`批量排期完成：新建 ${res.createdCount} 个场次（已自动跳过闭馆日）`)
-    await loadSlots()
+    toast.success(`「${updated.name}」数字票池已更新并同步至 Redis（当前余票 ${updated.availableStock} 张）`)
+    await loadPools()
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '批量排期失败')
+    toast.error(e instanceof Error ? e.message : '更新票池失败')
   } finally {
-    scheduling.value = false
+    saving.value = false
   }
 }
 
-async function handleWarmup(slotId: number) {
+async function handleWarmup(spot: SpotDetailVO) {
+  if (!spot.passSlotId) return
   try {
-    const res = await adminApi.warmupSlot(slotId)
-    toast.success(`场次 #${res.slotId} 已预热至 Redis（可用库存 ${res.warmedStock} 张）`)
+    const res = await adminApi.warmupSlot(spot.passSlotId)
+    toast.success(`「${spot.name}」Redis 票池已同步（可用库存 ${res.warmedStock} 张）`)
   } catch (e: unknown) {
-    toast.error(e instanceof Error ? e.message : '预热失败')
+    toast.error(e instanceof Error ? e.message : '同步缓存失败')
   }
 }
 
-async function handleReconcile(slotId: number) {
+async function handleReconcile(spot: SpotDetailVO) {
+  if (!spot.passSlotId) return
   try {
-    const log = await adminApi.reconcileSlot(slotId)
+    const log = await adminApi.reconcileSlot(spot.passSlotId)
     if (log.consistent === 1) {
-      toast.success(`场次 #${slotId} 对账通过：${log.detail}`)
+      toast.success(`「${spot.name}」对账通过：${log.detail}`)
     } else {
-      toast.error(`场次 #${slotId} 对账异常：${log.detail}`)
+      toast.error(`「${spot.name}」对账异常：${log.detail}`)
     }
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : '对账失败')
   }
 }
 
-onMounted(loadSpots)
+onMounted(loadPools)
 </script>
 
 <template>
   <div class="space-y-6">
     <div>
-      <h1 class="font-serif text-2xl font-bold text-ink-900">景区放票排期与 Redis 库存预热</h1>
-      <p class="text-xs text-slate-500 mt-1">支持按日期区间自动跳过闭馆星期批量放票、一键预热库存进 Redis 票池及触发零超卖对账</p>
+      <h1 class="font-serif text-2xl font-bold text-ink-900">3D 景点放票管理</h1>
+      <p class="text-xs text-slate-500 mt-1">
+        为每个 3D 虚拟景点配置限量数字通票库存、票价与整点开售倒计时（不限游览时段，保存即自动同步 Redis 票池）
+      </p>
     </div>
 
-    <!-- Spot Selector + Batch Scheduler -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: Pass Pool Configuration Form -->
       <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <h2 class="text-sm font-bold text-ink-900 flex items-center gap-1.5">
-          <CalendarPlus class="w-4 h-4 text-cinnabar-600" />
-          批量排期放票
+          <Ticket class="w-4 h-4 text-cinnabar-600" />
+          配置景点数字票池
         </h2>
 
         <div>
-          <label class="block text-xs text-slate-500 mb-1">目标景区</label>
+          <label class="block text-xs text-slate-500 mb-1">目标景点</label>
           <select
             v-model="selectedSpotId"
-            @change="loadSlots"
+            @change="handleSpotSelectChange"
             class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
           >
-            <option v-for="s in spots" :key="s.id" :value="s.id">
-              #{{ s.id }} {{ s.name }}（{{ s.city }} · 闭馆日: {{ s.closedDays || '无' }}）
+            <option v-for="s in pools" :key="s.id" :value="s.id">
+              #{{ s.id }} {{ s.name }}（{{ s.city }}）
             </option>
           </select>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-slate-500 mb-1">开始日期</label>
-            <input v-model="batchForm.startDate" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <label class="block text-xs text-slate-500 mb-1">总放票量（张）</label>
+            <input
+              v-model.number="form.totalStock"
+              type="number"
+              min="1"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
           </div>
           <div>
-            <label class="block text-xs text-slate-500 mb-1">结束日期</label>
-            <input v-model="batchForm.endDate" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <label class="block text-xs text-slate-500 mb-1">通票售价（¥，0 为免费）</label>
+            <input
+              v-model.number="form.price"
+              type="number"
+              min="0"
+              step="0.01"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
           </div>
         </div>
 
         <div>
-          <label class="block text-xs text-slate-500 mb-1">单场次放票量（上/下午场各放此数量）</label>
-          <input v-model.number="batchForm.totalStock" type="number" min="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <label class="block text-xs text-slate-500 mb-1">整点开售时间（选填，留空则即刻开售）</label>
+          <input
+            v-model="form.saleStartTime"
+            type="datetime-local"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          />
         </div>
 
-        <label class="flex items-center gap-2 text-xs text-slate-600">
-          <input v-model="batchForm.autoWarmup" type="checkbox" class="accent-cinnabar-600" />
-          排期后自动预热进 Redis（seckill:stock:{slotId}）
-        </label>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">售票状态</label>
+          <select v-model.number="form.saleStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option :value="1">开放抢购 / 领取</option>
+            <option :value="0">暂停售票</option>
+          </select>
+        </div>
 
         <button
-          @click="handleBatchSchedule"
-          :disabled="scheduling"
-          class="w-full py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 text-white text-sm font-semibold shadow-sm transition"
+          @click="handleSavePool"
+          :disabled="saving"
+          class="w-full py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition"
         >
-          {{ scheduling ? '批量排期中...' : '一键批量排期放票' }}
+          {{ saving ? '保存并同步中...' : '保存放票配置并同步 Redis' }}
         </button>
       </div>
 
-      <!-- Slots Table -->
+      <!-- Right: Spot Pass Pools Table -->
       <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-sm font-bold text-ink-900">近 14 天已排期场次（共 {{ slots.length }} 场）</h2>
-          <span class="text-xs text-slate-400">支持单场次独立预热与守恒对账</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-sm font-bold text-ink-900">各景区 3D 数字票池（共 {{ pools.length }} 个）</h2>
+          <RouterLink to="/admin#monitor" class="text-xs text-cinnabar-600 hover:underline font-medium">
+            查看历史对账日志 →
+          </RouterLink>
         </div>
 
-        <div v-if="loadingSlots" class="h-48 animate-pulse bg-slate-100 rounded-xl"></div>
+        <div v-if="loading" class="h-48 animate-pulse bg-slate-100 rounded-xl"></div>
 
-        <div v-else class="overflow-x-auto max-h-[460px] overflow-y-auto">
+        <div v-else class="overflow-x-auto">
           <table class="w-full text-left text-xs">
-            <thead class="sticky top-0 bg-slate-50 text-slate-500 border-b border-slate-200">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
               <tr>
-                <th class="py-2.5 px-3">ID</th>
-                <th class="py-2.5 px-3">游览日期 / 时段</th>
-                <th class="py-2.5 px-3">余票 / 总量</th>
-                <th class="py-2.5 px-3">售价</th>
-                <th class="py-2.5 px-3 text-right">运维操作</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">景区</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">余票 / 总量</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">售价</th>
+                <th class="py-2.5 px-3 text-right whitespace-nowrap">运维操作</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-for="slot in slots" :key="slot.slotId" class="hover:bg-slate-50">
-                <td class="py-2.5 px-3 font-mono text-slate-500">#{{ slot.slotId }}</td>
-                <td class="py-2.5 px-3 tabular-nums">
-                  <div class="font-medium text-ink-900">{{ slot.playDate }}</div>
-                  <div class="text-slate-500">{{ slot.timeSlotLabel }}</div>
+              <tr
+                v-for="spot in pools"
+                :key="spot.id"
+                @click="syncFormFromSpot(spot)"
+                class="cursor-pointer transition"
+                :class="selectedSpotId === spot.id ? 'bg-cinnabar-50/40' : 'hover:bg-slate-50'"
+              >
+                <td class="py-3 px-3 whitespace-nowrap">
+                  <div class="font-semibold text-ink-900 flex items-center gap-1.5">
+                    <span>{{ spot.name }}</span>
+                    <span
+                      v-if="spot.virtualTourEnabled"
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold"
+                    >
+                      <Compass class="w-2.5 h-2.5" />
+                      3D
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-400">
+                    {{ spot.city }} · 票池 #{{ spot.passSlotId }}
+                  </div>
                 </td>
-                <td class="py-2.5 px-3 tabular-nums">
-                  <strong class="text-ink-900">{{ slot.availableStock }}</strong> / {{ slot.totalStock }}
+                <td class="py-3 px-3 tabular-nums whitespace-nowrap">
+                  <strong class="text-ink-900">{{ spot.availableStock ?? 0 }}</strong> / {{ spot.totalStock ?? 0 }}
                 </td>
-                <td class="py-2.5 px-3 tabular-nums text-cinnabar-600 font-semibold">¥{{ Number(slot.price).toFixed(2) }}</td>
-                <td class="py-2.5 px-3 text-right space-x-1.5 whitespace-nowrap">
+                <td
+                  class="py-3 px-3 tabular-nums font-semibold whitespace-nowrap"
+                  :class="Number(spot.basePrice) === 0 ? 'text-emerald-700' : 'text-cinnabar-600'"
+                >
+                  {{ Number(spot.basePrice) === 0 ? '免费' : `¥${Number(spot.basePrice).toFixed(2)}` }}
+                </td>
+                <td class="py-3 px-3 text-right space-x-1.5 whitespace-nowrap" @click.stop>
                   <button
-                    @click="handleWarmup(slot.slotId)"
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 font-medium"
-                  >
-                    <Flame class="w-3 h-3" />
-                    预热 Redis
-                  </button>
-                  <button
-                    @click="handleReconcile(slot.slotId)"
+                    @click="handleReconcile(spot)"
                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 font-medium"
                   >
                     <ShieldCheck class="w-3 h-3" />
                     对账
+                  </button>
+                  <button
+                    @click="handleWarmup(spot)"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 font-medium"
+                    title="从数据库重新同步该景点 Redis 票池缓存"
+                  >
+                    <RefreshCw class="w-3 h-3" />
+                    同步缓存
                   </button>
                 </td>
               </tr>
@@ -207,8 +256,8 @@ onMounted(loadSpots)
         </div>
 
         <div class="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-slate-500">
-          <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600" />
-          对账将校验 MySQL 余票 + 有效订单数 == 总放票量，并与 Redis 实时库存比对留痕。
+          <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          点击列表行可快速载入左侧配置；对账实时校验 MySQL 余票 + 有效订单数 == 总放票量并与 Redis 票池比对留痕。
         </div>
       </div>
     </div>

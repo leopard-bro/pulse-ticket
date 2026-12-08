@@ -21,13 +21,13 @@ public enum ErrorCode {
 
     // Spot & Slot
     SPOT_NOT_FOUND(40410, "景区不存在或已下架"),
-    SLOT_NOT_FOUND(40411, "票务场次不存在"),
-    SLOT_NOT_ON_SALE(40910, "该场次暂未开售或已停售"),
+    SLOT_NOT_FOUND(40411, "门票票池不存在"),
+    SLOT_NOT_ON_SALE(40910, "该景区门票暂未开售或已停售"),
 
     // Seckill & Order (M2/M3 ready)
-    STOCK_NOT_WARMED_UP(40920, "该场次尚未开放抢票预热"),
-    STOCK_SOLD_OUT(40921, "本场次余票已售罄"),
-    DUPLICATE_BOOKING(40922, "同一实名证件号每场次限购一张"),
+    STOCK_NOT_WARMED_UP(40920, "票池尚未就绪，请稍后重试"),
+    STOCK_SOLD_OUT(40921, "当前景区门票余量已售罄"),
+    DUPLICATE_BOOKING(40922, "您当前账号已持有或存在待支付的该景点门票，每账号限购一张"),
     ORDER_NOT_FOUND(40420, "订单不存在"),
     ORDER_STATE_INVALID(40923, "当前订单状态不允许此操作"),
     TICKET_NOT_FOUND(40430, "电子门票不存在"),

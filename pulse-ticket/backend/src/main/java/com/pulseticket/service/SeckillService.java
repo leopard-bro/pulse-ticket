@@ -3,12 +3,14 @@ package com.pulseticket.service;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.pulseticket.common.BizException;
 import com.pulseticket.common.ErrorCode;
+import com.pulseticket.common.IdCardCryptoUtil;
 import com.pulseticket.common.SnowflakeIdGenerator;
 import com.pulseticket.config.PulseTicketProperties;
 import com.pulseticket.domain.dto.SeckillRequest;
 import com.pulseticket.domain.entity.ScenicSpot;
 import com.pulseticket.domain.entity.TicketOrder;
 import com.pulseticket.domain.entity.TicketSlot;
+import com.pulseticket.domain.entity.User;
 import com.pulseticket.domain.entity.Visitor;
 import com.pulseticket.domain.enums.OrderStatus;
 import com.pulseticket.domain.enums.TimeSlot;
@@ -22,16 +24,20 @@ import com.pulseticket.infrastructure.mq.ReliableMqProducer;
 import com.pulseticket.mapper.ScenicSpotMapper;
 import com.pulseticket.mapper.TicketOrderMapper;
 import com.pulseticket.mapper.TicketSlotMapper;
+import com.pulseticket.mapper.UserMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -42,6 +48,8 @@ public class SeckillService {
     private static final Duration DEFAULT_SLOT_TTL = Duration.ofHours(48);
 
     private final VisitorService visitorService;
+    private final UserMapper userMapper;
+    private final IdCardCryptoUtil idCardCryptoUtil;
     private final TicketSlotMapper ticketSlotMapper;
     private final TicketOrderMapper ticketOrderMapper;
     private final ScenicSpotMapper scenicSpotMapper;
@@ -51,8 +59,11 @@ public class SeckillService {
     private final ReliableMqProducer reliableMqProducer;
     private final PulseTicketProperties properties;
     private final Cache<Long, TicketSlot> slotMetaL1Cache;
+    private final ConcurrentHashMap<Long, Object> lazyWarmupLocks = new ConcurrentHashMap<>();
 
     public SeckillService(VisitorService visitorService,
+                          UserMapper userMapper,
+                          IdCardCryptoUtil idCardCryptoUtil,
                           TicketSlotMapper ticketSlotMapper,
                           TicketOrderMapper ticketOrderMapper,
                           ScenicSpotMapper scenicSpotMapper,
@@ -63,6 +74,8 @@ public class SeckillService {
                           PulseTicketProperties properties,
                           @Qualifier("slotMetaL1Cache") Cache<Long, TicketSlot> slotMetaL1Cache) {
         this.visitorService = visitorService;
+        this.userMapper = userMapper;
+        this.idCardCryptoUtil = idCardCryptoUtil;
         this.ticketSlotMapper = ticketSlotMapper;
         this.ticketOrderMapper = ticketOrderMapper;
         this.scenicSpotMapper = scenicSpotMapper;
@@ -72,6 +85,12 @@ public class SeckillService {
         this.reliableMqProducer = reliableMqProducer;
         this.properties = properties;
         this.slotMetaL1Cache = slotMetaL1Cache;
+    }
+
+    public void evictSlotMetaCache(Long slotId) {
+        if (slotId != null) {
+            slotMetaL1Cache.invalidate(slotId);
+        }
     }
 
     public int warmupSlot(Long slotId) {
@@ -89,19 +108,50 @@ public class SeckillService {
     }
 
     public SeckillResultVO seckill(Long userId, SeckillRequest req) {
-        Visitor visitor = visitorService.requireVisitor(userId, req.getVisitorId());
-        TicketSlot slot = slotMetaL1Cache.get(req.getSlotId(), ticketSlotMapper::selectById);
-        if (slot == null) {
-            throw new BizException(ErrorCode.SLOT_NOT_FOUND);
-        }
+        TicketSlot slot = resolveTargetSlot(req);
         LocalDateTime now = LocalDateTime.now();
         if (!Integer.valueOf(1).equals(slot.getSaleStatus())
                 || (slot.getSaleStartTime() != null && now.isBefore(slot.getSaleStartTime()))) {
             throw new BizException(ErrorCode.SLOT_NOT_ON_SALE);
         }
+        if (SpotService.isSlotExpired(slot, now)) {
+            throw new BizException(ErrorCode.SLOT_NOT_ON_SALE, "该场次已过入馆时段，无法预约");
+        }
 
-        // Atomic Redis Lua pre-deduction + one-ticket-per-ID-card check
-        int deductCode = seckillStockGate.deduct(slot.getId(), visitor.getIdCardHash());
+        // Resolve buyer identity: own authenticated account by default (3D pass mode),
+        // or explicit legacy visitorId when supplied.
+        long buyerVisitorId;
+        String buyerName;
+        String buyerIdentityHash;
+        if (req.getVisitorId() != null) {
+            Visitor visitor = visitorService.requireVisitor(userId, req.getVisitorId());
+            buyerVisitorId = visitor.getId();
+            buyerName = visitor.getRealName();
+            buyerIdentityHash = visitor.getIdCardHash();
+        } else {
+            User account = userMapper.selectById(userId);
+            if (account == null) {
+                throw new BizException(ErrorCode.UNAUTHORIZED);
+            }
+            buyerVisitorId = account.getId();
+            buyerName = (account.getNickname() != null && !account.getNickname().isBlank())
+                    ? account.getNickname()
+                    : account.getUsername();
+            buyerIdentityHash = idCardCryptoUtil.hashAccountBuyer(userId);
+        }
+
+        // Atomic Redis Lua pre-deduction + one-pass-per-account check (with transparent lazy warm-up)
+        int deductCode = seckillStockGate.deduct(slot.getId(), buyerIdentityHash);
+        if (deductCode == SeckillStockGate.DEDUCT_NOT_WARMED_UP) {
+            Object lock = lazyWarmupLocks.computeIfAbsent(slot.getId(), ignored -> new Object());
+            synchronized (lock) {
+                deductCode = seckillStockGate.deduct(slot.getId(), buyerIdentityHash);
+                if (deductCode == SeckillStockGate.DEDUCT_NOT_WARMED_UP) {
+                    warmupSlot(slot.getId());
+                    deductCode = seckillStockGate.deduct(slot.getId(), buyerIdentityHash);
+                }
+            }
+        }
         switch (deductCode) {
             case SeckillStockGate.DEDUCT_NOT_WARMED_UP -> throw new BizException(ErrorCode.STOCK_NOT_WARMED_UP);
             case SeckillStockGate.DEDUCT_SOLD_OUT -> throw new BizException(ErrorCode.STOCK_SOLD_OUT);
@@ -117,9 +167,9 @@ public class SeckillService {
                 .userId(userId)
                 .spotId(slot.getSpotId())
                 .slotId(slot.getId())
-                .visitorId(visitor.getId())
-                .visitorName(visitor.getRealName())
-                .idCardHash(visitor.getIdCardHash())
+                .visitorId(buyerVisitorId)
+                .visitorName(buyerName)
+                .idCardHash(buyerIdentityHash)
                 .payAmount(slot.getPrice())
                 .expireAt(expireAt)
                 .createdAt(now)
@@ -130,7 +180,7 @@ public class SeckillService {
             reliableMqProducer.publishOrderCreate(event);
         } catch (Exception ex) {
             // If Outbox persistence itself fails, immediately rollback Redis stock idempotently
-            seckillStockGate.rollback(slot.getId(), visitor.getIdCardHash(), orderNo);
+            seckillStockGate.rollback(slot.getId(), buyerIdentityHash, orderNo);
             seckillStockGate.saveSeckillResult(orderNo, "FAILED");
             throw new BizException(ErrorCode.INTERNAL_ERROR, "抢票排队提交失败，请重试");
         }
@@ -138,8 +188,51 @@ public class SeckillService {
         return SeckillResultVO.builder()
                 .orderNo(String.valueOf(orderNo))
                 .status("QUEUING")
-                .message("抢票请求已受理，正在为您生成订单")
+                .message("抢票请求已受理，正在为您生成门票订单")
                 .build();
+    }
+
+    private TicketSlot resolveTargetSlot(SeckillRequest req) {
+        if (req.getSlotId() != null) {
+            TicketSlot slot = slotMetaL1Cache.get(req.getSlotId(), ticketSlotMapper::selectById);
+            if (slot == null) {
+                throw new BizException(ErrorCode.SLOT_NOT_FOUND);
+            }
+            return slot;
+        }
+        if (req.getSpotId() == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "景点 ID 不能为空");
+        }
+        TicketSlot passSlot = ticketSlotMapper.selectDigitalPassSlotBySpotId(req.getSpotId());
+        if (passSlot != null) {
+            slotMetaL1Cache.put(passSlot.getId(), passSlot);
+            return passSlot;
+        }
+        ScenicSpot spot = scenicSpotMapper.selectById(req.getSpotId());
+        if (spot == null || !Integer.valueOf(1).equals(spot.getStatus())) {
+            throw new BizException(ErrorCode.SPOT_NOT_FOUND);
+        }
+        TicketSlot created = TicketSlot.builder()
+                .spotId(spot.getId())
+                .playDate(SpotService.DIGITAL_PASS_SENTINEL_DATE)
+                .timeSlot(TimeSlot.DIGITAL_PASS.getCode())
+                .saleStartTime(LocalDateTime.now().minusMinutes(5))
+                .totalStock(200)
+                .availableStock(200)
+                .price(spot.getBasePrice() != null ? spot.getBasePrice() : BigDecimal.ZERO)
+                .saleStatus(1)
+                .version(0)
+                .build();
+        try {
+            ticketSlotMapper.insert(created);
+        } catch (DuplicateKeyException dup) {
+            created = ticketSlotMapper.selectDigitalPassSlotBySpotId(spot.getId());
+        }
+        if (created == null) {
+            throw new BizException(ErrorCode.SLOT_NOT_FOUND);
+        }
+        slotMetaL1Cache.put(created.getId(), created);
+        return created;
     }
 
     public SeckillResultVO getSeckillResult(Long userId, Long orderNo) {
@@ -157,6 +250,7 @@ public class SeckillService {
             String msg = switch (cached) {
                 case "QUEUING" -> "排队建单中，请稍候";
                 case "UNPAID" -> "下单成功，请尽快前往收银台支付";
+                case "PAID" -> "免费预约成功，电子门票已自动签发";
                 case "FAILED" -> "抢票未成功，库存已自动释放";
                 default -> cached;
             };

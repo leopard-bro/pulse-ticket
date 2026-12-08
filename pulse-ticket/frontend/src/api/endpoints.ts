@@ -39,6 +39,10 @@ export const visitorApi = {
   list: () => unwrap<VisitorVO[]>(http.get('/visitors')),
   create: (payload: { realName: string; idCard: string; phone?: string; isDefault?: boolean }) =>
     unwrap<VisitorVO>(http.post('/visitors', payload)),
+  update: (
+    visitorId: number,
+    payload: { realName: string; idCard?: string; phone?: string; isDefault?: boolean }
+  ) => unwrap<VisitorVO>(http.put(`/visitors/${visitorId}`, payload)),
   setDefault: (visitorId: number) => unwrap<void>(http.put(`/visitors/${visitorId}/default`)),
   remove: (visitorId: number) => unwrap<void>(http.delete(`/visitors/${visitorId}`))
 }
@@ -67,7 +71,7 @@ export const spotInteractionApi = {
 }
 
 export const orderApi = {
-  seckill: (payload: { slotId: number; visitorId: number }) =>
+  seckill: (payload: { spotId?: number; slotId?: number; visitorId?: number }) =>
     unwrap<SeckillResultVO>(http.post('/orders/seckill', payload)),
   pollResult: (orderNo: string) =>
     unwrap<SeckillResultVO>(http.get(`/orders/${orderNo}/result`)),
@@ -108,6 +112,11 @@ export const adminApi = {
   health: () => unwrap<HealthStatusVO>(http.get('/health')),
   overview: () => unwrap<DashboardOverviewVO>(http.get('/admin/dashboard/overview')),
   listAllSpots: () => unwrap<SpotDetailVO[]>(http.get('/admin/spots')),
+  listPassPools: () => unwrap<SpotDetailVO[]>(http.get('/admin/pass-pools')),
+  updatePassPool: (
+    spotId: number,
+    payload: { totalStock: number; price: number; saleStartTime?: string; saleStatus?: number }
+  ) => unwrap<SpotDetailVO>(http.put(`/admin/spots/${spotId}/pass-pool`, payload)),
   createSpot: (payload: Record<string, unknown>) =>
     unwrap<SpotDetailVO>(http.post('/admin/spots', payload)),
   batchScheduleSlots: (payload: {
@@ -116,6 +125,7 @@ export const adminApi = {
     endDate: string
     totalStock: number
     price?: number
+    saleStartTime?: string
     autoWarmup?: boolean
   }) => unwrap<{ createdCount: number }>(http.post('/admin/slots/batch', payload)),
   warmupSlot: (slotId: number) =>

@@ -245,9 +245,13 @@ export function createSanxingduiScene(
     addBox(proceduralRoot, 18, sh, 1.1, 0, sh / 2, 43.5 - i, matPlazaStone, true, true)
   }
 
+  const eyeFacadeFallback = new THREE.Group()
+  eyeFacadeFallback.name = 'EyeFacadeProceduralFallback'
+  proceduralRoot.add(eyeFacadeFallback)
+
   const leftMound = new THREE.Group()
   leftMound.position.set(-28, 0, 34)
-  proceduralRoot.add(leftMound)
+  eyeFacadeFallback.add(leftMound)
   addContactShadow(leftMound, 36, 15, 0, 0, 0, 0.5)
   const leftWall = addBox(leftMound, 32, 13.5, 11, 0, 6.75, 0, matSandstone)
   leftWall.rotation.z = 0.08
@@ -256,25 +260,42 @@ export function createSanxingduiScene(
 
   const rightMound = new THREE.Group()
   rightMound.position.set(28, 0, 34)
-  proceduralRoot.add(rightMound)
+  eyeFacadeFallback.add(rightMound)
   addContactShadow(rightMound, 36, 15, 0, 0, 0, 0.5)
   const rightWall = addBox(rightMound, 32, 13.5, 11, 0, 6.75, 0, matSandstone)
   rightWall.rotation.z = -0.08
   const rightBronzeCap = addBox(rightMound, 33.5, 1.4, 12.2, 0.5, 13.8, 0, matBronzePatina)
   rightBronzeCap.rotation.z = -0.12
 
-  addBox(proceduralRoot, 26, 2.6, 13, 0, 12.6, 36.5, matBronzePatina)
-  addBox(proceduralRoot, 27.2, 0.55, 13.6, 0, 14.1, 36.5, matGoldRelic, false)
+  addBox(eyeFacadeFallback, 26, 2.6, 13, 0, 12.6, 36.5, matBronzePatina)
+  addBox(eyeFacadeFallback, 27.2, 0.55, 13.6, 0, 14.1, 36.5, matGoldRelic, false)
   const eyeRing = new THREE.Mesh(track(new THREE.TorusGeometry(2.6, 0.32, 16, 40)), matGoldRelic)
   eyeRing.position.set(0, 12.6, 43.2)
   eyeRing.scale.set(2.1, 0.65, 1)
-  proceduralRoot.add(eyeRing)
+  eyeFacadeFallback.add(eyeRing)
   const eyePupil = new THREE.Mesh(track(new THREE.SphereGeometry(1.15, 20, 16)), matAccentGlow)
   eyePupil.position.set(0, 12.6, 42.9)
   eyePupil.scale.set(1.2, 0.9, 0.45)
-  proceduralRoot.add(eyePupil)
+  eyeFacadeFallback.add(eyePupil)
 
-  addSignboard(proceduralRoot, '三星堆博物馆', 'SANXINGDUI MUSEUM · 古蜀青铜文明', 0, 8.6, 42.8, 7.6, 2.2)
+  addSignboard(eyeFacadeFallback, '三星堆博物馆', 'SANXINGDUI MUSEUM · 古蜀青铜文明', 0, 8.6, 42.8, 7.6, 2.2)
+
+  slotManager.registerSlot(
+    {
+      id: 'eye-facade',
+      label: '堆列三星 · 古蜀之眼门厅立面',
+      category: 'landmark',
+      defaultPath: '/models/sanxingdui/eye-facade.glb',
+      anchor: { x: 0, y: -1.21, z: 36.7 },
+      targetHeight: 17.36,
+      maxFootprint: 89.0,
+      rotationY: 0,
+      recommendedSource: 'Blender 精雕三星堆新馆青铜幕墙与古蜀之眼门厅',
+      promptHint: 'Sanxingdui Museum New Hall architectural facade with three slanted sandstone and oxidized bronze louver volumes and cantilevered Eye of Ancient Shu glass window'
+    },
+    proceduralRoot,
+    eyeFacadeFallback
+  )
 
   // Perimeter gallery walls + subtle warm floor-cove light lines (replaced by Blender Cycles baked hall when active)
   addBox(proceduralHallShell, 2.6, 12.5, 76, -40, 6.85, -3, matSandstone)
@@ -447,8 +468,8 @@ export function createSanxingduiScene(
       label: '一号青铜神树',
       category: 'relic',
       defaultPath: '/models/sanxingdui/sacred-tree.glb',
-      anchor: { x: 0, y: 0.70, z: 0 },
-      targetHeight: 11.6,
+      anchor: { x: 0, y: 0.68, z: 0 },
+      targetHeight: 12.02,
       maxFootprint: 10.5,
       rotationY: 0,
       recommendedSource: '混元3D / Tripo 图生3D 或 Sketchfab 三星堆青铜神树扫描件',
@@ -520,7 +541,7 @@ export function createSanxingduiScene(
       category: 'relic',
       defaultPath: '/models/sanxingdui/standing-figure.glb',
       anchor: { x: 0, y: 1.48, z: 0 },
-      targetHeight: 8.1,
+      targetHeight: 8.19,
       maxFootprint: 4.8,
       rotationY: Math.PI / 3.5,
       recommendedSource: '混元3D / Tripo 图生3D 或 Sketchfab 扫描件',
@@ -530,15 +551,34 @@ export function createSanxingduiScene(
     standingFigureFallback
   )
 
-  // Flanking bronze human heads with gold masks (戴金面罩青铜人头像)
+  // Flanking bronze human heads with gold masks (戴金面罩青铜人头像 — Replaceable GLB Slots!)
   for (const hz of [-11, 11]) {
     addContactShadow(westShellProc, 3.2, 3.2, -1.5, 0, hz, 0.45)
     addBox(westShellProc, 2.2, 1.8, 2.2, -1.5, 0.9, hz, matObsidian)
+    const headFallback = new THREE.Group()
+    westGroup.add(headFallback)
     const headBase = new THREE.Mesh(track(new THREE.BoxGeometry(0.85, 1.25, 0.85)), matBronzePatina)
     headBase.position.set(-1.5, 2.45, hz)
     headBase.castShadow = true
-    westGroup.add(headBase)
-    addBox(westGroup, 0.14, 0.95, 0.88, -1.04, 2.5, hz, matGoldRelic, false)
+    headFallback.add(headBase)
+    addBox(headFallback, 0.14, 0.95, 0.88, -1.04, 2.5, hz, matGoldRelic, false)
+
+    slotManager.registerSlot(
+      {
+        id: hz < 0 ? 'gold-mask-head-north' : 'gold-mask-head-south',
+        label: hz < 0 ? '戴金面罩青铜人头像（北）' : '戴金面罩青铜人头像（南）',
+        category: 'relic',
+        defaultPath: '/models/sanxingdui/gold-mask-head.glb',
+        anchor: { x: -1.5, y: 1.82, z: hz },
+        targetHeight: 1.85,
+        maxFootprint: 1.5,
+        rotationY: Math.PI / 2,
+        recommendedSource: 'Blender 精雕平顶长颈戴金面罩青铜人头像',
+        promptHint: 'Sanxingdui Shang Dynasty bronze human head statue with flat crown, back hair braid and hammered 24K gold mask foil'
+      },
+      westGroup,
+      headFallback
+    )
   }
 
   addCollider(-32.2, -19.8, -15.5, 4.5, 14, '青铜大立人像展台')
@@ -611,8 +651,8 @@ export function createSanxingduiScene(
       category: 'relic',
       defaultPath: '/models/sanxingdui/protruding-mask.glb',
       anchor: { x: 0, y: 1.5, z: 0 },
-      targetHeight: 6.2,
-      maxFootprint: 6.8,
+      targetHeight: 6.17,
+      maxFootprint: 8.0,
       rotationY: -Math.PI / 2.2,
       recommendedSource: '混元3D / Tripo 图生3D 或 Sketchfab 三星堆纵目面具',
       promptHint: 'Sanxingdui Bronze Mask with Protruding Eyes, giant ancient Chinese Shu bronze mask with cylindrical protruding pupils, huge winged ears and ornate scrolled Kuilong forehead crest, authentic verdigris bronze patina'
@@ -789,6 +829,10 @@ export function createSanxingduiScene(
   canopyGlass.position.set(0, 0.5, -65)
   proceduralRoot.add(canopyGlass)
 
+  const pitRelicsFallback = new THREE.Group()
+  pitRelicsFallback.name = 'SacrificialPitRelicsFallback'
+  proceduralRoot.add(pitRelicsFallback)
+
   addBox(proceduralRoot, 36, 1.2, 24, 0, -0.55, -66, matSoil, false, true)
   for (const pitX of [-8.5, 8.5]) {
     addBox(proceduralRoot, 13, 0.25, 16, pitX, -0.05, -66, matSoil, false, true)
@@ -804,14 +848,31 @@ export function createSanxingduiScene(
         new THREE.Vector3(pitX + 0.8 + k * 0.8, 0.18, -62 + k * 0.9)
       ])
       const tusk = new THREE.Mesh(track(new THREE.TubeGeometry(tuskCurve, 14, 0.14, 8, false)), matIvory)
-      proceduralRoot.add(tusk)
+      pitRelicsFallback.add(tusk)
     }
     const bronzeZun = new THREE.Mesh(track(new THREE.CylinderGeometry(0.65, 0.42, 1.1, 14)), matBronzePatina)
     bronzeZun.position.set(pitX - 2.2, 0.55, -63.5)
     bronzeZun.rotation.z = 0.45
-    proceduralRoot.add(bronzeZun)
-    addBox(proceduralRoot, 0.95, 0.95, 0.95, pitX + 2.6, 0.48, -67.5, matJade)
+    pitRelicsFallback.add(bronzeZun)
+    addBox(pitRelicsFallback, 0.95, 0.95, 0.95, pitX + 2.6, 0.48, -67.5, matJade)
   }
+
+  slotManager.registerSlot(
+    {
+      id: 'sacrificial-pit-relics',
+      label: '祭祀坑出土象牙、青铜大口尊与玉器群',
+      category: 'prop',
+      defaultPath: '/models/sanxingdui/sacrificial-pit-relics.glb',
+      anchor: { x: 0, y: 0.0, z: -66 },
+      targetHeight: 2.41,
+      maxFootprint: 26.5,
+      rotationY: 0,
+      recommendedSource: 'Blender 精雕祭祀坑交错象牙群、商代青铜大口尊与玉琮牙璋',
+      promptHint: 'Sanxingdui sacrificial archaeological pits filled with crisscrossing ancient ivory tusks, excavated Shang bronze DaKouZun vessels, gold mask fragments and jade Cong'
+    },
+    proceduralRoot,
+    pitRelicsFallback
+  )
 
   addCollider(-22, 22, -78, -53.8, 5, '祭祀坑考古保护区')
 

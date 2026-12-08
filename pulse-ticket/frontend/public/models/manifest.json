@@ -50,6 +50,38 @@
         "scaleMultiplier": 1,
         "rotationDeg": 0,
         "offsetY": 0
+      },
+      "eye-facade": {
+        "url": "/models/sanxingdui/eye-facade.glb",
+        "enabled": true,
+        "label": "堆列三星 · 古蜀之眼门厅立面",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "gold-mask-head-north": {
+        "url": "/models/sanxingdui/gold-mask-head.glb",
+        "enabled": true,
+        "label": "戴金面罩青铜人头像（北）",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "gold-mask-head-south": {
+        "url": "/models/sanxingdui/gold-mask-head.glb",
+        "enabled": true,
+        "label": "戴金面罩青铜人头像（南）",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "sacrificial-pit-relics": {
+        "url": "/models/sanxingdui/sacrificial-pit-relics.glb",
+        "enabled": true,
+        "label": "祭祀坑出土象牙青铜尊与玉器群",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
       }
     },
     "PALACE_MUSEUM": {

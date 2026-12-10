@@ -29,7 +29,7 @@ watch(
 )
 
 function roleLabel(role: string): string {
-  return role === 'ADMIN' ? '官方运营' : ''
+  return role === 'ADMIN' ? '馆方策展' : ''
 }
 
 function handleSendReply() {
@@ -42,10 +42,14 @@ function handleSendReply() {
 <template>
   <article class="py-5 first:pt-1 last:pb-1 space-y-3">
     <div class="flex items-start gap-3.5">
-      <!-- Avatar -->
+      <!-- Seal-Style Monogram Avatar -->
       <div
-        class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-serif font-bold text-sm text-white shadow-sm"
-        :class="item.authorRole === 'USER' ? 'bg-ink-800' : 'bg-cinnabar-600'"
+        class="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center font-serif font-bold text-sm shadow-sm"
+        :class="
+          item.authorRole === 'USER'
+            ? 'bg-ivory-200 border border-ivory-300 text-ink-800'
+            : 'seal-mark'
+        "
       >
         {{ item.authorNickname.slice(0, 1) }}
       </div>
@@ -57,36 +61,36 @@ function handleSendReply() {
             <span class="font-semibold text-sm text-ink-900">{{ item.authorNickname }}</span>
             <span
               v-if="roleLabel(item.authorRole)"
-              class="text-[10px] px-2 py-0.5 rounded-full bg-cinnabar-50 text-cinnabar-700 border border-cinnabar-100 font-medium"
+              class="text-[10px] px-2 py-0.5 rounded bg-cinnabar-50 text-cinnabar-700 border border-cinnabar-200 font-medium"
             >
               {{ roleLabel(item.authorRole) }}
             </span>
             <span
               v-if="item.verifiedVisitor"
-              class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium"
+              class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded bg-bronze-50 text-bronze-700 border border-bronze-200 font-medium"
             >
               <BadgeCheck class="w-3 h-3" />
-              已购票游客
+              持票游客
             </span>
             <div v-if="item.rating > 0" class="flex items-center gap-0.5 ml-1">
               <Star
                 v-for="s in 5"
                 :key="s"
                 class="w-3.5 h-3.5"
-                :class="s <= item.rating ? 'fill-amber-400 text-amber-500' : 'text-slate-200'"
+                :class="s <= item.rating ? 'fill-gilt-500 text-gilt-500' : 'text-ivory-300'"
               />
             </div>
           </div>
-          <span class="text-xs text-slate-400 tabular-nums">{{ formatDateTime(item.createdAt, false) }}</span>
+          <span class="text-xs text-ink-400 tabular-nums">{{ formatDateTime(item.createdAt, false) }}</span>
         </div>
 
         <!-- Body -->
-        <p class="mt-2 text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">
+        <p class="mt-2 text-sm text-ink-700 leading-relaxed whitespace-pre-line break-words">
           {{ item.content }}
         </p>
 
         <!-- Action Bar -->
-        <div class="mt-3 flex items-center gap-4 text-xs text-slate-500">
+        <div class="mt-3 flex items-center gap-4 text-xs text-ink-500">
           <button
             type="button"
             @click="emit('toggle-like', item)"
@@ -110,7 +114,7 @@ function handleSendReply() {
             v-if="item.canDelete"
             type="button"
             @click="emit('delete', item)"
-            class="inline-flex items-center gap-1 text-slate-400 hover:text-red-600 transition ml-auto"
+            class="inline-flex items-center gap-1 text-ink-400 hover:text-cinnabar-600 transition ml-auto"
           >
             <Trash2 class="w-3.5 h-3.5" />
             删除
@@ -120,39 +124,39 @@ function handleSendReply() {
         <!-- Nested Replies -->
         <div
           v-if="item.replies && item.replies.length > 0"
-          class="mt-3.5 rounded-xl bg-ivory-100/90 border border-ivory-200 p-3.5 space-y-3"
+          class="mt-3.5 rounded-xl bg-ivory-100/80 border border-ivory-300/70 p-3.5 space-y-3"
         >
           <div
             v-for="rep in item.replies"
             :key="rep.id"
-            class="text-xs space-y-1 pb-2.5 last:pb-0 border-b last:border-b-0 border-ivory-200/80"
+            class="text-xs space-y-1 pb-2.5 last:pb-0 border-b last:border-b-0 border-ivory-200"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-semibold text-ink-900">{{ rep.authorNickname }}</span>
                 <span
                   v-if="roleLabel(rep.authorRole)"
-                  class="text-[10px] px-1.5 py-0.5 rounded bg-cinnabar-50 text-cinnabar-700 font-medium"
+                  class="text-[10px] px-1.5 py-0.5 rounded bg-cinnabar-50 text-cinnabar-700 border border-cinnabar-200 font-medium"
                 >
                   {{ roleLabel(rep.authorRole) }}
                 </span>
                 <span
                   v-if="rep.verifiedVisitor"
-                  class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium"
+                  class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-bronze-50 text-bronze-700 font-medium"
                 >
                   <BadgeCheck class="w-2.5 h-2.5" />
-                  已购票
+                  持票
                 </span>
-                <span v-if="rep.replyToNickname" class="text-slate-400">
-                  回复 <span class="text-slate-600 font-medium">@{{ rep.replyToNickname }}</span>
+                <span v-if="rep.replyToNickname" class="text-ink-400">
+                  回复 <span class="text-ink-700 font-medium">@{{ rep.replyToNickname }}</span>
                 </span>
               </div>
-              <span class="text-[11px] text-slate-400 tabular-nums">{{ formatDateTime(rep.createdAt, false) }}</span>
+              <span class="text-[11px] text-ink-400 tabular-nums">{{ formatDateTime(rep.createdAt, false) }}</span>
             </div>
 
-            <p class="text-slate-700 leading-relaxed whitespace-pre-line break-words">{{ rep.content }}</p>
+            <p class="text-ink-700 leading-relaxed whitespace-pre-line break-words">{{ rep.content }}</p>
 
-            <div class="flex items-center gap-4 pt-0.5 text-[11px] text-slate-500">
+            <div class="flex items-center gap-4 pt-0.5 text-[11px] text-ink-500">
               <button
                 type="button"
                 @click="emit('toggle-like', rep)"
@@ -173,7 +177,7 @@ function handleSendReply() {
                 v-if="rep.canDelete"
                 type="button"
                 @click="emit('delete', rep)"
-                class="text-slate-400 hover:text-red-600 transition ml-auto"
+                class="text-ink-400 hover:text-cinnabar-600 transition ml-auto"
               >
                 删除
               </button>
@@ -188,13 +192,13 @@ function handleSendReply() {
             maxlength="300"
             :placeholder="`回复 @${replyingToNickname}...`"
             @keyup.enter="handleSendReply"
-            class="flex-1 px-3.5 py-2 rounded-xl border border-ivory-300 bg-ivory-50 text-xs focus:outline-none focus:border-cinnabar-500"
+            class="flex-1 px-3.5 py-2 rounded-lg border border-ivory-300 bg-ivory-50 text-xs text-ink-900 placeholder:text-ink-400 focus:outline-none focus:border-cinnabar-600/70"
           />
           <div class="flex gap-1.5 justify-end">
             <button
               type="button"
               @click="emit('close-reply')"
-              class="px-3 py-2 rounded-xl border border-ivory-300 text-xs text-slate-600 hover:bg-ivory-100"
+              class="px-3 py-2 rounded-lg border border-ivory-300 text-xs text-ink-600 hover:bg-ivory-200/60"
             >
               取消
             </button>
@@ -202,7 +206,7 @@ function handleSendReply() {
               type="button"
               :disabled="submittingReply || !replyText.trim()"
               @click="handleSendReply"
-              class="px-4 py-2 rounded-xl bg-ink-900 hover:bg-ink-800 disabled:bg-slate-300 text-white text-xs font-semibold"
+              class="px-4 py-2 rounded-lg bg-ink-900 hover:bg-cinnabar-600 disabled:bg-ivory-300 disabled:text-ink-400 text-ivory-50 text-xs font-semibold transition"
             >
               {{ submittingReply ? '发送中...' : '发送回复' }}
             </button>

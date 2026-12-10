@@ -16,8 +16,8 @@ async function renderQr() {
     width: props.size ?? 160,
     margin: 1,
     color: {
-      dark: '#1E293B',
-      light: '#FFFFFF'
+      dark: '#1A1714',
+      light: '#FCFBF7'
     }
   })
 }
@@ -28,9 +28,9 @@ watch(() => props.value, renderQr)
 
 <template>
   <div
-    class="inline-flex items-center justify-center rounded-xl bg-white p-2 border border-ivory-300 shadow-sm"
-    :class="{ 'opacity-35 grayscale': dimmed }"
+    class="inline-flex items-center justify-center rounded-xl bg-ivory-50 p-2.5 border border-ivory-300 shadow-sm"
+    :class="{ 'opacity-40 grayscale': dimmed }"
   >
-    <img v-if="dataUrl" :src="dataUrl" :alt="value" :width="size ?? 160" :height="size ?? 160" class="rounded-lg" />
+    <img v-if="dataUrl" :src="dataUrl" :alt="value" :width="size ?? 160" :height="size ?? 160" class="rounded-md" />
   </div>
 </template>

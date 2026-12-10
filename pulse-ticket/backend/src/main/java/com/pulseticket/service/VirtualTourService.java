@@ -29,6 +29,7 @@ import java.util.Map;
 public class VirtualTourService {
 
     public static final String SCENE_PALACE_MUSEUM = "PALACE_MUSEUM";
+    public static final String SCENE_NATIONAL_MUSEUM = "NATIONAL_MUSEUM";
     public static final String SCENE_SANXINGDUI_MUSEUM = "SANXINGDUI_MUSEUM";
     public static final String ACCESS_TICKET_HOLDER = "TICKET_HOLDER";
     public static final String ACCESS_ADMIN_PREVIEW = "ADMIN_PREVIEW";
@@ -117,6 +118,74 @@ public class VirtualTourService {
                                     .markerX(0).markerY(22.5).markerZ(-98)
                                     .standX(0).standZ(-85)
                                     .lookAtX(0).lookAtY(12).lookAtZ(-98)
+                                    .build()
+                    )
+            ),
+            SCENE_NATIONAL_MUSEUM, new SceneDefinition(
+                    SCENE_NATIONAL_MUSEUM,
+                    "中国国家博物馆 · 古代中国文明殿堂 3D 虚拟实景",
+                    "穿行长安街巍峨花岗岩巨柱门廊，步入国家博物馆中央大厅，近观后母戊鼎、四羊方尊、击鼓说唱俑、孝端皇后九龙九凤冠、陶鹰鼎与红山碧玉龙。",
+                    null,
+                    List.of(
+                            HotspotVO.builder()
+                                    .id("nmc-colonnade")
+                                    .title("国博巍峨巨柱门廊")
+                                    .subtitle("天安门广场东侧 · 中华礼仪殿堂")
+                                    .era("国家最高历史文化艺术殿堂")
+                                    .description("门廊由十根高耸的暖米黄花岗岩凹槽巨柱巍然矗立，上承朱红鎏金中式斗拱挑檐与藻井顶冠，融现代国家建筑气魄与中华传统殿堂礼制于一体，由此步入宏阔的中央大厅。")
+                                    .markerX(0).markerY(17.2).markerZ(36)
+                                    .standX(0).standZ(60)
+                                    .lookAtX(0).lookAtY(9.5).lookAtZ(36)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("houmuwu-ding")
+                                    .title("后母戊鼎")
+                                    .subtitle("重 832.84 千克 · 世界现存最重古代青铜器")
+                                    .era("商代晚期（约公元前 13—前 11 世纪）· 河南安阳殷墟出土")
+                                    .description("原称司母戊鼎，形制厚重雄浑，立耳、方腹、四柱足，腹壁以饕餮兽面纹、夔龙纹与密排乳钉纹为饰，腹内壁铸有“后母戊”三字铭文，是商王祭祀母亲的国之重器与古代青铜铸造工艺巅峰。")
+                                    .markerX(0).markerY(9.2).markerZ(2)
+                                    .standX(0).standZ(16)
+                                    .lookAtX(0).lookAtY(4.8).lookAtZ(2)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("four-ram-zun")
+                                    .title("四羊方尊")
+                                    .subtitle("臻于极致的商代青铜礼器典范")
+                                    .era("商代晚期 · 湖南宁乡出土")
+                                    .description("现存商代青铜方尊中体量最大的一件，器身呈大喇叭敞口方形，四角肩部以高浮雕与圆雕结合铸出四尊昂首卷角大公羊，羊角盘旋、神态温顺而庄重，将实用礼器与动物雕塑浑然一体。")
+                                    .markerX(-24).markerY(8.8).markerZ(-6)
+                                    .standX(-12).standZ(4)
+                                    .lookAtX(-24).lookAtY(4.8).lookAtZ(-6)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("storyteller-figurine")
+                                    .title("击鼓说唱俑")
+                                    .subtitle("中华第一笑俑 · 东汉陶塑巅峰之作")
+                                    .era("东汉（25—220 年）· 四川成都天回山出土")
+                                    .description("灰陶雕塑生动定格了一位汉代民间俳优说唱艺人忘情表演的瞬间：赤膊挺腹、头戴软帻、左臂夹扁鼓、右手扬槌、右足高高翘起打节拍，眉开眼笑的神态充满跨越两千年的鲜活生命力。")
+                                    .markerX(24).markerY(8.4).markerZ(-6)
+                                    .standX(12).standZ(4)
+                                    .lookAtX(24).lookAtY(4.6).lookAtZ(-6)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("phoenix-crown")
+                                    .title("孝端皇后九龙九凤冠")
+                                    .subtitle("明代宫廷点翠珠宝工艺绝唱")
+                                    .era("明万历年间 · 北京明定陵出土")
+                                    .description("以漆竹丝编成冠胎，通体满饰翠鸟羽毛点翠祥云与九只展翅翠凤，冠顶盘踞金龙戏珠，嵌红蓝宝石百余颗、珍珠数千颗，冠后垂挂六扇鎏金点翠大博鬓，雍容华贵、流光溢彩。")
+                                    .markerX(-9).markerY(8.2).markerZ(-32)
+                                    .standX(-9).standZ(-18)
+                                    .lookAtX(-9).lookAtY(5.0).lookAtZ(-32)
+                                    .build(),
+                            HotspotVO.builder()
+                                    .id("civilization-origin-dais")
+                                    .title("陶鹰鼎与红山文化碧玉龙")
+                                    .subtitle("仰韶雄鹰陶塑 · 中华第一龙玉器")
+                                    .era("新石器时代（距今约 5000—6000 年）")
+                                    .description("北殿珍宝高台联袂陈列中华文明源流双绝：仰韶文化陶鹰鼎以双鹰爪与厚尾构成三足鼎立、呆萌威武，是首批禁止出国展出的国宝；红山文化碧玉 C 形龙体态蜷曲如虹、长鬣飘飞，被誉为“中华第一龙”。")
+                                    .markerX(4.5).markerY(8.2).markerZ(-32)
+                                    .standX(4.5).standZ(-18)
+                                    .lookAtX(4.5).lookAtY(5.0).lookAtZ(-32)
                                     .build()
                     )
             ),

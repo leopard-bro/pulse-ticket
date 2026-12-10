@@ -35,7 +35,6 @@ const comments = ref<SpotCommentVO[]>([])
 const loading = ref(true)
 const submitting = ref(false)
 
-// Inline reply state
 const replyingToId = ref<number | null>(null)
 const replyingToUserId = ref<number | undefined>(undefined)
 const replyingToNickname = ref('')
@@ -58,7 +57,7 @@ async function loadComments() {
       avgRating: res.avgRating
     })
   } catch (e: unknown) {
-    toast.error(getErrorMessage(e, '加载评论失败'))
+    toast.error(getErrorMessage(e, '加载观展笔记失败'))
   } finally {
     loading.value = false
   }
@@ -73,7 +72,7 @@ function switchSort(next: 'latest' | 'hot') {
 
 async function handleSubmitReview(payload: { rating: number; content: string }) {
   if (!auth.isAuthenticated) {
-    toast.info('请先登录后发表游览评价')
+    toast.info('请先登录后发表观展笔记')
     router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
@@ -88,10 +87,10 @@ async function handleSubmitReview(payload: { rating: number; content: string }) 
     composerRef.value?.reset()
     page.value = 1
     sort.value = 'latest'
-    toast.success('发表评价成功！')
+    toast.success('观展笔记已发布')
     await loadComments()
   } catch (e: unknown) {
-    toast.error(getErrorMessage(e, '发表评价失败'))
+    toast.error(getErrorMessage(e, '发表失败'))
   } finally {
     submitting.value = false
   }
@@ -99,7 +98,7 @@ async function handleSubmitReview(payload: { rating: number; content: string }) 
 
 function openReplyBox(payload: { rootId: number; targetUserId: number; targetNickname: string }) {
   if (!auth.isAuthenticated) {
-    toast.info('请先登录后再回复评论')
+    toast.info('请先登录后再回复')
     router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
@@ -134,7 +133,7 @@ async function handleSubmitReply(payload: { rootId: number; content: string }) {
 
 async function handleToggleCommentLike(item: SpotCommentVO) {
   if (!auth.isAuthenticated) {
-    toast.info('请先登录后点赞评论')
+    toast.info('请先登录后点赞')
     router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
@@ -156,8 +155,8 @@ async function handleToggleCommentLike(item: SpotCommentVO) {
 async function handleDelete(item: SpotCommentVO) {
   const isRoot = item.parentId === 0
   const accepted = await confirm.open({
-    title: isRoot ? '删除游览评价' : '删除评论回复',
-    message: isRoot ? '确定要删除这条评价及其下属回复吗？' : '确定要删除这条回复吗？',
+    title: isRoot ? '删除观展笔记' : '删除回复',
+    message: isRoot ? '确定要删除这条观展笔记及其下属回复吗？' : '确定要删除这条回复吗？',
     detail: '删除后无法恢复。',
     confirmText: '确认删除',
     tone: 'danger'
@@ -165,7 +164,7 @@ async function handleDelete(item: SpotCommentVO) {
   if (!accepted) return
   try {
     await spotInteractionApi.deleteComment(props.spotId, item.id)
-    toast.success('评论已删除')
+    toast.success('已删除')
     await loadComments()
   } catch (e: unknown) {
     toast.error(getErrorMessage(e, '删除失败'))
@@ -186,46 +185,56 @@ onMounted(loadComments)
 </script>
 
 <template>
-  <section id="spot-comments" class="bg-white rounded-2xl border border-ivory-300 p-6 lg:p-7 shadow-sm space-y-6">
-    <!-- Header & Sort -->
-    <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-ivory-200">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-cinnabar-50 text-cinnabar-600 flex items-center justify-center">
-          <MessageSquare class="w-5 h-5" />
-        </div>
-        <div>
-          <h2 class="font-serif text-xl font-bold text-ink-900 flex items-center gap-2">
-            游客口碑与评论区
-            <span class="font-sans text-xs font-medium px-2.5 py-0.5 rounded-full bg-ivory-200 text-slate-600 tabular-nums">
-              {{ totalWithReplies }} 条互动
-            </span>
+  <section id="spot-comments" class="xuan-card rounded-2xl p-6 sm:p-8 space-y-6">
+    <!-- Editorial Section Header -->
+    <div class="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-ivory-200">
+      <div class="space-y-1">
+        <div class="editorial-kicker">Visitor Notes</div>
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="font-serif text-xl sm:text-2xl font-bold text-ink-900 flex items-center gap-2">
+            <MessageSquare class="w-5 h-5 text-cinnabar-600" />
+            观展笔记与口碑
           </h2>
-          <div class="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
-            <span v-if="avgRating !== null" class="inline-flex items-center gap-1 text-amber-600 font-semibold tabular-nums">
-              <Star class="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-              {{ avgRating.toFixed(1) }} 分
-            </span>
-            <span v-else>暂无评分</span>
-            <span>·</span>
-            <span>已购票游客发表评价自动点亮认证徽章</span>
-          </div>
+          <span class="text-xs px-2.5 py-0.5 rounded-md bg-ivory-200/80 text-ink-600 tabular-nums">
+            {{ totalWithReplies }} 条互动
+          </span>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-ink-500 pt-0.5">
+          <span
+            v-if="avgRating !== null"
+            class="inline-flex items-center gap-1 text-gilt-600 font-semibold tabular-nums"
+          >
+            <Star class="w-3.5 h-3.5 fill-gilt-500 text-gilt-500" />
+            {{ avgRating.toFixed(1) }} 分
+          </span>
+          <span v-else>暂无评分</span>
+          <span class="text-ivory-400">·</span>
+          <span>持票观展游客发表笔记自动点亮认证印记</span>
         </div>
       </div>
 
-      <div class="inline-flex p-1 rounded-xl bg-ivory-100 border border-ivory-200 text-xs font-medium">
+      <div class="inline-flex p-1 rounded-xl bg-ivory-100 border border-ivory-300/80 text-xs font-medium">
         <button
           type="button"
           @click="switchSort('latest')"
           class="px-3.5 py-1.5 rounded-lg transition"
-          :class="sort === 'latest' ? 'bg-white text-ink-900 shadow-sm font-semibold' : 'text-slate-600 hover:text-ink-900'"
+          :class="
+            sort === 'latest'
+              ? 'bg-ivory-50 text-ink-900 shadow-sm font-semibold border border-ivory-300/60'
+              : 'text-ink-500 hover:text-ink-900'
+          "
         >
-          最新点评
+          最新笔记
         </button>
         <button
           type="button"
           @click="switchSort('hot')"
           class="px-3.5 py-1.5 rounded-lg transition"
-          :class="sort === 'hot' ? 'bg-white text-ink-900 shadow-sm font-semibold' : 'text-slate-600 hover:text-ink-900'"
+          :class="
+            sort === 'hot'
+              ? 'bg-ivory-50 text-ink-900 shadow-sm font-semibold border border-ivory-300/60'
+              : 'text-ink-500 hover:text-ink-900'
+          "
         >
           最热口碑
         </button>
@@ -246,9 +255,9 @@ onMounted(loadComments)
 
     <div
       v-else-if="comments.length === 0"
-      class="py-12 text-center text-sm text-slate-500 bg-ivory-50 rounded-2xl border border-dashed border-ivory-300"
+      class="py-12 text-center text-sm text-ink-500 bg-ivory-100/60 rounded-xl border border-dashed border-ivory-300"
     >
-      还没有游客发表评价，快来抢沙发分享您的第一条游览心得吧！
+      尚未有游客留下观展笔记，欢迎写下您的第一份品鉴心得。
     </div>
 
     <div v-else class="divide-y divide-ivory-200">
@@ -273,18 +282,18 @@ onMounted(loadComments)
         type="button"
         :disabled="page <= 1"
         @click="() => { page--; loadComments() }"
-        class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs disabled:opacity-40 hover:border-cinnabar-500"
+        class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-ivory-50 text-xs text-ink-700 disabled:opacity-40 hover:border-ink-500 transition"
       >
         上一页
       </button>
-      <span class="text-xs text-slate-500 tabular-nums">
+      <span class="text-xs text-ink-500 tabular-nums">
         第 {{ page }} / {{ Math.ceil(total / size) }} 页
       </span>
       <button
         type="button"
         :disabled="page * size >= total"
         @click="() => { page++; loadComments() }"
-        class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-white text-xs disabled:opacity-40 hover:border-cinnabar-500"
+        class="px-3.5 py-1.5 rounded-lg border border-ivory-300 bg-ivory-50 text-xs text-ink-700 disabled:opacity-40 hover:border-ink-500 transition"
       >
         下一页
       </button>

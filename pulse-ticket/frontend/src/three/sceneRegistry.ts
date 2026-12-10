@@ -9,6 +9,7 @@ type SceneModuleLoader = () => Promise<SceneBuilderFactory>
  */
 const VIRTUAL_SCENE_LOADERS: Record<string, SceneModuleLoader> = {
   PALACE_MUSEUM: async () => (await import('./palace/ForbiddenCityScene')).createForbiddenCityScene,
+  NATIONAL_MUSEUM: async () => (await import('./national/NationalMuseumScene')).createNationalMuseumScene,
   SANXINGDUI_MUSEUM: async () => (await import('./sanxingdui/SanxingduiScene')).createSanxingduiScene
 }
 

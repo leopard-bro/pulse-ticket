@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, CheckCircle2, Clock, Compass, CreditCard, ShieldCheck } from 'lucide-vue-next'
-import { getErrorMessage, orderApi, paymentApi } from '@/api'
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Compass, CreditCard, ShieldCheck } from 'lucide-vue-next'
+import { getErrorMessage, orderApi, paymentApi, ticketApi } from '@/api'
 import { useToastStore } from '@/stores/toast'
 import { formatCountdown, parseServerDateTime } from '@/utils/datetime'
 import { formatPassType, formatPrice } from '@/utils/formatters'
+import { resolveBackLabel, resolveSafeBackPath } from '@/utils/navigation'
 import type { ETicketVO, OrderVO } from '@/types/order'
 import QrCodeCanvas from '@/components/common/QrCodeCanvas.vue'
 
@@ -14,6 +15,9 @@ const router = useRouter()
 const toast = useToastStore()
 
 const orderNo = computed(() => String(route.params.orderNo))
+const backPath = computed(() => resolveSafeBackPath(route.query.from, '/orders'))
+const backLabel = computed(() => resolveBackLabel(backPath.value, '返回我的门票'))
+
 const order = ref<OrderVO | null>(null)
 const loading = ref(true)
 const channel = ref<'MOCK_ALIPAY' | 'MOCK_WECHAT'>('MOCK_ALIPAY')
@@ -47,17 +51,36 @@ function startCountdown() {
   }, 1000)
 }
 
+async function restoreIssuedTicketIfPaid(currentOrder: OrderVO) {
+  if (currentOrder.status !== 1 && currentOrder.status !== 4) return
+  try {
+    const tickets = await ticketApi.myTickets()
+    const matched = tickets.find((t) => String(t.orderNo) === String(currentOrder.orderNo))
+    if (matched) {
+      issuedTicket.value = matched
+    }
+  } catch {
+    // Fallback gracefully to order summary card if ticket lookup fails
+  }
+}
+
 async function loadOrder() {
   loading.value = true
   issuedTicket.value = null
+  order.value = null
   stopCountdown()
   try {
-    order.value = await orderApi.detail(orderNo.value)
-    const expireMs = parseServerDateTime(order.value.expireAt)
+    const fetched = await orderApi.detail(orderNo.value)
+    order.value = fetched
+    if (fetched.status === 1 || fetched.status === 4) {
+      await restoreIssuedTicketIfPaid(fetched)
+      return
+    }
+    const expireMs = parseServerDateTime(fetched.expireAt)
     if (expireMs !== null) {
       hasExpiry.value = true
       remainingSeconds.value = Math.max(0, Math.floor((expireMs - Date.now()) / 1000))
-      if (order.value.status === 0 && remainingSeconds.value > 0) {
+      if (fetched.status === 0 && remainingSeconds.value > 0) {
         startCountdown()
       }
     } else {
@@ -89,9 +112,9 @@ async function handleMockPay() {
     })
     stopCountdown()
     issuedTicket.value = ticket
-    toast.success('支付回调验签通过，电子门票已签发！')
+    toast.success('核验通过，数字通票已签发')
   } catch (e: unknown) {
-    toast.error(getErrorMessage(e, '模拟支付失败'))
+    toast.error(getErrorMessage(e, '支付结算失败'))
   } finally {
     paying.value = false
   }
@@ -103,160 +126,256 @@ onUnmounted(stopCountdown)
 </script>
 
 <template>
-  <div class="max-w-2xl mx-auto px-4 py-10">
-    <div v-if="loading" class="bg-white rounded-2xl h-80 border border-ivory-300 animate-pulse"></div>
+  <div class="max-w-2xl mx-auto px-4 sm:px-6 py-9 sm:py-12">
+    <RouterLink
+      :to="backPath"
+      class="inline-flex items-center gap-1.5 text-xs sm:text-sm text-ink-500 hover:text-cinnabar-600 transition mb-6"
+    >
+      <ArrowLeft class="w-4 h-4" />
+      {{ backLabel }}
+    </RouterLink>
 
-    <!-- Payment Success & Instant E-Ticket -->
-    <div v-else-if="issuedTicket" class="bg-white rounded-2xl border border-emerald-200 shadow-lg p-8 text-center">
-      <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-4">
-        <CheckCircle2 class="w-8 h-8" />
-      </div>
-      <h1 class="font-serif text-2xl font-bold text-ink-900">出票成功！</h1>
-      <p class="text-sm text-slate-600 mt-1">
-        模拟支付网关异步回调 HMAC-SHA256 验签已通过，已为您签发 3D 虚拟参观数字门票
-      </p>
+    <div v-if="loading" class="xuan-card rounded-2xl h-80 animate-pulse"></div>
 
-      <div class="mt-6 inline-block">
-        <QrCodeCanvas :value="issuedTicket.ticketCode" :size="180" />
-      </div>
+    <!-- Commemorative Issued Digital Pass Stub (also survives page refresh!) -->
+    <div v-else-if="issuedTicket" class="xuan-card rounded-2xl overflow-hidden animate-fade-up">
+      <div class="h-1.5 w-full bg-gradient-to-r from-cinnabar-700 via-gilt-500 to-bronze-700"></div>
 
-      <div class="mt-4 font-mono text-base font-bold tracking-wider text-ink-900">
-        {{ issuedTicket.ticketCode }}
-      </div>
-      <div class="mt-2 text-xs text-slate-500">
-        {{ issuedTicket.spotName }} · 3D 虚拟参观通票（不限时段） · 持票账号：{{ issuedTicket.visitorName }}
-      </div>
+      <div class="p-7 sm:p-9 text-center">
+        <div class="w-12 h-12 rounded-xl bg-bronze-50 border border-bronze-200 text-bronze-600 mx-auto flex items-center justify-center mb-4">
+          <CheckCircle2 class="w-6 h-6" />
+        </div>
+        <div class="editorial-kicker">Digital Pass Issued</div>
+        <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink-900 mt-1">数字通票已签发</h1>
+        <p class="text-xs sm:text-sm text-ink-500 mt-2">
+          支付验签通过，本通票已绑定至您的当前账号，不限日期与时段随时入馆
+        </p>
 
-      <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-        <button
-          v-if="issuedTicket.virtualTourEnabled"
-          type="button"
-          @click="router.push(`/spots/${issuedTicket.spotId}/virtual-tour`)"
-          class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-ink-900 to-cinnabar-700 hover:from-ink-800 hover:to-cinnabar-600 text-amber-100 text-sm font-semibold inline-flex items-center gap-1.5 shadow-md transition"
-        >
-          <Compass class="w-4 h-4 text-amber-300" />
-          立即进入 3D 虚拟景点
-        </button>
-        <button
-          type="button"
-          @click="router.push({ path: '/orders', query: { highlight: issuedTicket.orderNo } })"
-          class="px-5 py-2.5 rounded-xl bg-cinnabar-600 text-white text-sm font-semibold hover:bg-cinnabar-700 inline-flex items-center gap-1.5"
-        >
-          查看我的门票
-          <ArrowRight class="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          @click="router.push('/')"
-          class="px-5 py-2.5 rounded-xl border border-ivory-300 text-slate-700 text-sm hover:bg-ivory-100"
-        >
-          返回景区大厅
-        </button>
+        <!-- Collectible Ticket Stub Frame -->
+        <div class="mt-7 mx-auto max-w-md rounded-2xl bg-ivory-100/90 border border-ivory-300 overflow-hidden">
+          <div class="px-5 py-4 flex items-center justify-between border-b border-dashed border-ivory-400">
+            <div class="text-left">
+              <div class="font-serif text-base font-bold text-ink-900">{{ issuedTicket.spotName }}</div>
+              <div class="text-[11px] text-ink-500 mt-0.5">3D 虚拟参观数字通票 · 持票人：{{ issuedTicket.visitorName }}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded seal-outline text-[10px]">永久有效</span>
+          </div>
+
+          <div class="py-6 px-5 flex flex-col items-center">
+            <QrCodeCanvas :value="issuedTicket.ticketCode" :size="168" />
+            <div class="mt-4 font-mono text-sm font-bold tracking-[0.14em] text-cinnabar-700 bg-cinnabar-50 border border-cinnabar-200/70 px-3.5 py-1 rounded-md">
+              {{ issuedTicket.ticketCode }}
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            v-if="issuedTicket.virtualTourEnabled"
+            type="button"
+            @click="
+              router.push({
+                path: `/spots/${issuedTicket.spotId}/virtual-tour`,
+                query: { from: `/spots/${issuedTicket.spotId}` }
+              })
+            "
+            class="px-6 py-3 rounded-xl bg-ink-900 hover:bg-ink-800 text-gilt-100 text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition border border-gilt-500/30"
+          >
+            <Compass class="w-4 h-4 text-gilt-300" />
+            步入 3D 虚拟展馆
+          </button>
+          <button
+            type="button"
+            @click="router.push({ path: '/orders', query: { highlight: issuedTicket.orderNo } })"
+            class="px-5 py-3 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 text-ivory-50 text-sm font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            查看我的门票
+            <ArrowRight class="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            @click="router.push('/')"
+            class="px-5 py-3 rounded-xl border border-ivory-300 bg-ivory-50 hover:border-ink-400 text-ink-700 text-sm font-medium transition"
+          >
+            返回展馆大厅
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Cashier Panel -->
-    <div v-else-if="order" class="bg-white rounded-2xl border border-ivory-300 shadow-md overflow-hidden">
-      <div class="bg-ink-900 text-white px-6 py-5 flex items-center justify-between">
+    <!-- Concierge Checkout Desk -->
+    <div v-else-if="order" class="xuan-card rounded-2xl overflow-hidden animate-fade-up">
+      <!-- Dark Pine-Ink Header -->
+      <div class="bg-ink-900 text-ivory-50 px-6 sm:px-7 py-5 flex flex-wrap items-center justify-between gap-4 border-b border-gilt-500/30">
         <div>
-          <h1 class="font-serif text-xl font-bold">脉票模拟收银台</h1>
-          <p class="text-xs text-slate-300 mt-0.5 tabular-nums">订单号：{{ order.orderNo }}</p>
+          <div class="text-[10px] tracking-[0.22em] uppercase text-gilt-300">Bojing · PulseTicket Checkout</div>
+          <h1 class="font-serif text-xl font-bold tracking-wide mt-0.5">博境数字通票结算台</h1>
+          <p class="text-[11px] font-mono text-ink-400 mt-1 tabular-nums">单号 · {{ order.orderNo }}</p>
         </div>
         <div
           v-if="order.status === 0"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-sm font-mono tabular-nums"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-lg border text-sm font-mono tabular-nums"
           :class="
             isExpired
-              ? 'bg-red-500/20 border-red-400/40 text-red-200'
-              : 'bg-amber-500/20 border-amber-400/30 text-amber-200'
+              ? 'bg-cinnabar-800/40 border-cinnabar-500/50 text-cinnabar-100'
+              : 'bg-gilt-500/15 border-gilt-300/35 text-gilt-200'
           "
         >
           <Clock class="w-4 h-4" />
-          {{ isExpired ? '已超时' : countdownText }}
+          {{ isExpired ? '已逾时' : countdownText }}
         </div>
       </div>
 
-      <div class="p-6 space-y-6">
-        <!-- Order Info -->
-        <div class="p-4 rounded-xl bg-ivory-100 space-y-2 text-sm">
-          <div class="flex justify-between">
-            <span class="text-slate-500">预约场馆</span>
-            <span class="font-semibold text-ink-900">{{ order.spotName }}</span>
+      <div class="p-6 sm:p-7 space-y-6">
+        <!-- Order Details Slip -->
+        <div class="p-5 rounded-xl bg-ivory-100/90 border border-ivory-300/80 space-y-2.5 text-sm">
+          <div class="flex justify-between gap-4">
+            <span class="text-ink-500">预约场馆</span>
+            <RouterLink :to="`/spots/${order.spotId}`" class="font-serif font-bold text-ink-900 hover:text-cinnabar-600 transition">
+              {{ order.spotName }}
+            </RouterLink>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-500">门票类型</span>
-            <span class="text-ink-900">{{ formatPassType(order) }}</span>
+          <div class="flex justify-between gap-4">
+            <span class="text-ink-500">通票权益</span>
+            <span class="text-ink-800">{{ formatPassType(order) }}</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-500">持票账号</span>
-            <span class="text-ink-900">{{ order.visitorName }}</span>
+          <div class="flex justify-between gap-4">
+            <span class="text-ink-500">绑定账号</span>
+            <span class="text-ink-800 font-medium">{{ order.visitorName }}</span>
           </div>
-          <div class="flex justify-between pt-2 border-t border-ivory-300 items-baseline">
-            <span class="text-slate-600 font-medium">应付金额</span>
-            <span class="text-2xl font-bold text-cinnabar-600 tabular-nums">
+          <div class="flex justify-between pt-3 mt-1 border-t border-dashed border-ivory-400 items-baseline">
+            <span class="text-ink-600 font-medium">应付金额</span>
+            <span class="font-serif text-2xl font-bold text-cinnabar-600 tabular-nums">
               {{ formatPrice(order.payAmount) }}
             </span>
           </div>
         </div>
 
-        <div v-if="order.status !== 0" class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-          当前订单状态为 <strong>{{ order.statusLabel }}</strong>，无需支付。
+        <div
+          v-if="order.status !== 0"
+          class="p-4 rounded-xl bg-gilt-50 border border-gilt-200 text-sm text-ink-800 space-y-3"
+        >
+          <div>当前订单状态为 <strong>{{ order.statusLabel }}</strong>，无需重复支付。</div>
+          <div class="flex flex-wrap gap-2.5">
+            <RouterLink
+              :to="`/spots/${order.spotId}`"
+              class="px-4 py-2 rounded-lg bg-ink-900 hover:bg-cinnabar-600 text-ivory-50 text-xs font-semibold transition"
+            >
+              返回场馆详情
+            </RouterLink>
+            <RouterLink
+              to="/orders"
+              class="px-4 py-2 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-ink-500 text-ink-700 text-xs font-medium transition"
+            >
+              查看我的门票
+            </RouterLink>
+          </div>
         </div>
 
-        <div v-else-if="isExpired" class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 space-y-3">
-          <div>该订单已超过 15 分钟支付时限，系统将自动关闭并释放库存，请重新抢购。</div>
+        <div
+          v-else-if="isExpired"
+          class="p-4 rounded-xl bg-cinnabar-50 border border-cinnabar-200 text-sm text-cinnabar-800 space-y-3"
+        >
+          <div>该订单已超过 15 分钟锁票时限，票额将自动回补至票池，请返回重新申领。</div>
           <button
             type="button"
             @click="router.push(`/spots/${order.spotId}`)"
-            class="px-4 py-2 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 text-white text-xs font-semibold"
+            class="px-4 py-2 rounded-lg bg-cinnabar-600 hover:bg-cinnabar-700 text-ivory-50 text-xs font-semibold transition"
           >
-            返回景点重新购票
+            返回场馆重新预约
           </button>
         </div>
 
         <template v-else>
-          <!-- Channel Selection -->
+          <!-- Payment Channel Selector -->
           <div>
-            <h2 class="text-sm font-semibold text-ink-900 mb-3 flex items-center gap-1.5">
+            <h2 class="text-xs font-semibold tracking-wider uppercase text-ink-500 mb-3 flex items-center gap-1.5">
               <CreditCard class="w-4 h-4 text-cinnabar-600" />
-              选择模拟支付渠道
+              选择结算通道（体验环境免真实扣款）
             </h2>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 @click="channel = 'MOCK_ALIPAY'"
-                class="p-4 rounded-xl border-2 text-left transition"
-                :class="channel === 'MOCK_ALIPAY' ? 'border-sky-600 bg-sky-50/50' : 'border-ivory-200 hover:border-ivory-300'"
+                class="p-4 rounded-xl border text-left transition flex items-center justify-between gap-3"
+                :class="
+                  channel === 'MOCK_ALIPAY'
+                    ? 'border-ink-900 bg-ivory-100 shadow-sm ring-1 ring-ink-900/10'
+                    : 'border-ivory-300 bg-ivory-50 hover:border-ivory-400'
+                "
               >
-                <div class="font-semibold text-sm text-ink-900">模拟支付宝</div>
-                <div class="text-xs text-slate-500 mt-0.5">MOCK_ALIPAY · 即时回调</div>
+                <div>
+                  <div class="font-semibold text-sm text-ink-900">支付宝模拟通道</div>
+                  <div class="text-xs text-ink-500 mt-0.5">即时签名回调 · 自动出票</div>
+                </div>
+                <span
+                  class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0"
+                  :class="channel === 'MOCK_ALIPAY' ? 'border-cinnabar-600' : 'border-ivory-400'"
+                >
+                  <span v-if="channel === 'MOCK_ALIPAY'" class="w-2 h-2 rounded-full bg-cinnabar-600"></span>
+                </span>
               </button>
+
               <button
                 type="button"
                 @click="channel = 'MOCK_WECHAT'"
-                class="p-4 rounded-xl border-2 text-left transition"
-                :class="channel === 'MOCK_WECHAT' ? 'border-emerald-600 bg-emerald-50/50' : 'border-ivory-200 hover:border-ivory-300'"
+                class="p-4 rounded-xl border text-left transition flex items-center justify-between gap-3"
+                :class="
+                  channel === 'MOCK_WECHAT'
+                    ? 'border-ink-900 bg-ivory-100 shadow-sm ring-1 ring-ink-900/10'
+                    : 'border-ivory-300 bg-ivory-50 hover:border-ivory-400'
+                "
               >
-                <div class="font-semibold text-sm text-ink-900">模拟微信支付</div>
-                <div class="text-xs text-slate-500 mt-0.5">MOCK_WECHAT · 即时回调</div>
+                <div>
+                  <div class="font-semibold text-sm text-ink-900">微信支付模拟通道</div>
+                  <div class="text-xs text-ink-500 mt-0.5">即时签名回调 · 自动出票</div>
+                </div>
+                <span
+                  class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0"
+                  :class="channel === 'MOCK_WECHAT' ? 'border-cinnabar-600' : 'border-ivory-400'"
+                >
+                  <span v-if="channel === 'MOCK_WECHAT'" class="w-2 h-2 rounded-full bg-cinnabar-600"></span>
+                </span>
               </button>
             </div>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-            <ShieldCheck class="w-4 h-4 text-emerald-600 shrink-0" />
-            点击支付将生成支付流水并模拟第三方支付网关向后端发送带 HMAC-SHA256 签名的异步回调，触发 CAS 原子出票。
+          <div class="p-3.5 rounded-xl bg-ivory-100/75 border border-ivory-300/70 text-xs text-ink-600 flex items-center gap-2.5">
+            <ShieldCheck class="w-4 h-4 text-bronze-600 shrink-0" />
+            <span>系统采用 HMAC-SHA256 回调验签与原子出票机制，核验通过后立即生成专属数字票根。</span>
           </div>
 
           <button
             type="button"
             @click="handleMockPay"
             :disabled="paying || isExpired"
-            class="w-full py-3.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 disabled:opacity-60 text-white font-semibold text-sm shadow transition"
+            class="w-full py-3.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 disabled:opacity-60 text-ivory-50 font-semibold text-sm shadow-sm transition tracking-wide"
           >
-            {{ paying ? '支付回调验签与出票中...' : `确认支付 ${formatPrice(order.payAmount)}` }}
+            {{ paying ? '正在核验签名并签发通票...' : `确认结算 ${formatPrice(order.payAmount)}` }}
           </button>
         </template>
+      </div>
+    </div>
+
+    <!-- Graceful Error / Retry State -->
+    <div v-else class="xuan-card rounded-2xl p-12 text-center space-y-3">
+      <div class="w-11 h-11 rounded-lg seal-outline mx-auto text-base">单</div>
+      <div class="font-serif text-lg font-bold text-ink-900">暂未查询到该结算订单</div>
+      <p class="text-xs text-ink-500">订单可能已失效或服务暂不可用，请重试或返回门票夹查看。</p>
+      <div class="pt-2 flex items-center justify-center gap-2.5">
+        <button
+          type="button"
+          @click="loadOrder"
+          class="px-4 py-2 rounded-lg bg-ink-900 hover:bg-cinnabar-600 text-ivory-50 text-xs font-semibold transition"
+        >
+          重新加载
+        </button>
+        <RouterLink
+          to="/orders"
+          class="px-4 py-2 rounded-lg border border-ivory-300 bg-ivory-50 hover:border-ink-500 text-xs font-medium text-ink-700 transition"
+        >
+          返回我的门票
+        </RouterLink>
       </div>
     </div>
   </div>

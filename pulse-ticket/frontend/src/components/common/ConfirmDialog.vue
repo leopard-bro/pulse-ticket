@@ -26,24 +26,24 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   >
     <div
       v-if="confirmStore.isOpen"
-      class="fixed inset-0 z-[70] bg-ink-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      class="fixed inset-0 z-[70] bg-ink-950/55 backdrop-blur-sm flex items-center justify-center p-4"
       @click.self="confirmStore.cancel()"
     >
       <div
         role="dialog"
         aria-modal="true"
-        class="bg-white rounded-2xl max-w-md w-full border border-ivory-300 shadow-2xl overflow-hidden"
+        class="bg-ivory-50 rounded-2xl max-w-md w-full border border-ivory-300 shadow-curatorial-lg overflow-hidden"
       >
         <div class="p-6">
           <div class="flex items-start gap-3.5">
             <div
-              class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center"
+              class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center border"
               :class="
                 confirmStore.options.tone === 'danger'
-                  ? 'bg-red-50 text-red-600'
+                  ? 'bg-cinnabar-50 border-cinnabar-200 text-cinnabar-600'
                   : confirmStore.options.tone === 'warning'
-                    ? 'bg-amber-50 text-amber-600'
-                    : 'bg-ivory-200 text-ink-800'
+                    ? 'bg-gilt-50 border-gilt-200 text-gilt-600'
+                    : 'bg-ivory-200 border-ivory-300 text-ink-800'
               "
             >
               <AlertTriangle
@@ -62,17 +62,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
                   type="button"
                   @click="confirmStore.cancel()"
                   aria-label="关闭弹窗"
-                  class="p-1 -mr-1 -mt-1 rounded-lg text-slate-400 hover:text-ink-900 hover:bg-ivory-100 transition"
+                  class="p-1 -mr-1 -mt-1 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ivory-200/70 transition"
                 >
                   <X class="w-4 h-4" />
                 </button>
               </div>
-              <p class="mt-2 text-sm text-slate-700 leading-relaxed">
+              <p class="mt-2 text-sm text-ink-700 leading-relaxed">
                 {{ confirmStore.options.message }}
               </p>
               <div
                 v-if="confirmStore.options.detail"
-                class="mt-3 p-3 rounded-xl bg-ivory-100 border border-ivory-200 text-xs text-slate-600 leading-relaxed"
+                class="mt-3 p-3.5 rounded-xl bg-ivory-100 border border-ivory-300/80 text-xs text-ink-600 leading-relaxed"
               >
                 {{ confirmStore.options.detail }}
               </div>
@@ -83,20 +83,20 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             <button
               type="button"
               @click="confirmStore.cancel()"
-              class="px-4 py-2 rounded-xl border border-ivory-300 text-sm font-medium text-slate-600 hover:bg-ivory-100 transition"
+              class="px-4 py-2 rounded-lg border border-ivory-300 bg-ivory-50 text-sm font-medium text-ink-600 hover:bg-ivory-200/70 hover:text-ink-900 transition"
             >
               {{ confirmStore.options.cancelText || '取消' }}
             </button>
             <button
               type="button"
               @click="confirmStore.confirm()"
-              class="px-4 py-2 rounded-xl text-sm font-semibold text-white shadow-sm transition"
+              class="px-4 py-2 rounded-lg text-sm font-semibold text-ivory-50 shadow-sm transition"
               :class="
                 confirmStore.options.tone === 'danger'
-                  ? 'bg-red-600 hover:bg-red-700'
+                  ? 'bg-cinnabar-600 hover:bg-cinnabar-700'
                   : confirmStore.options.tone === 'warning'
-                    ? 'bg-amber-600 hover:bg-amber-700'
-                    : 'bg-cinnabar-600 hover:bg-cinnabar-700'
+                    ? 'bg-gilt-600 hover:bg-gilt-500'
+                    : 'bg-ink-900 hover:bg-ink-800'
               "
             >
               {{ confirmStore.options.confirmText || '确认' }}

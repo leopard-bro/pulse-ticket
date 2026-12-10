@@ -90,11 +90,33 @@ class VirtualTourAccessIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(40350));
 
-        // 4. Spot without 3D scene yet (spot 2 = NATIONAL_MUSEUM) -> 404 (40450)
-        mockMvc.perform(get("/api/v1/spots/2/virtual-tour/access")
+        // 4. Spot without 3D scene yet (NANJING_MUSEUM) -> 404 (40450)
+        ScenicSpot njm = ScenicSpot.builder()
+                .code("NANJING_MUSEUM")
+                .name("南京博物院")
+                .city("南京")
+                .address("江苏省南京市玄武区中山东路321号")
+                .coverUrl("")
+                .summary("中国三大博物馆之一")
+                .openHours("09:00-17:00")
+                .closedDays("1")
+                .basePrice(BigDecimal.ZERO)
+                .refundDeadlineHours(1)
+                .status(1)
+                .build();
+        scenicSpotMapper.insert(njm);
+        spotCacheService.registerSpotId(njm.getId());
+
+        mockMvc.perform(get("/api/v1/spots/" + njm.getId() + "/virtual-tour/access")
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(40450));
+
+        // 4b. National Museum of China (spot 2 = NATIONAL_MUSEUM) is now enabled -> 403 for user without ticket
+        mockMvc.perform(get("/api/v1/spots/2/virtual-tour/access")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(40350));
 
         // 5. Issue a valid UNUSED e-ticket for Palace Museum (spot 1)
         long orderNo = 88000001L;
@@ -207,6 +229,14 @@ class VirtualTourAccessIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accessMode").value("ADMIN_PREVIEW"))
                 .andExpect(jsonPath("$.data.sceneCode").value("PALACE_MUSEUM"));
+
+        // 9b. ADMIN preview on National Museum of China (spot 2) -> 200 with 6 cultural hotspots
+        mockMvc.perform(get("/api/v1/spots/2/virtual-tour/access")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessMode").value("ADMIN_PREVIEW"))
+                .andExpect(jsonPath("$.data.sceneCode").value("NATIONAL_MUSEUM"))
+                .andExpect(jsonPath("$.data.hotspots.length()").value(6));
 
         // 10. Sanxingdui Museum (SANXINGDUI_MUSEUM) is also enabled with 6 cultural hotspots
         ScenicSpot sxd = ScenicSpot.builder()

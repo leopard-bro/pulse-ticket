@@ -3,11 +3,99 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-family: "Noto Sans SC", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    background-color: #f6f2e9;
+    color: #1a1714;
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(182, 139, 64, 0.065), transparent 42%),
+      radial-gradient(circle at 88% 8%, rgba(158, 47, 35, 0.045), transparent 36%);
+    background-attachment: fixed;
+  }
+}
+
+@layer components {
+  /* Traditional Chinese Square Seal Stamp */
+  .seal-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #9e2f23;
+    color: #fcfbf7;
+    font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    font-weight: 700;
+    position: relative;
+    box-shadow: inset 0 0 0 1.5px rgba(252, 251, 247, 0.34);
+  }
+
+  .seal-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid rgba(158, 47, 35, 0.72);
+    color: #9e2f23;
+    font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    box-shadow: inset 0 0 0 2px #fcfbf7, inset 0 0 0 3px rgba(158, 47, 35, 0.28);
+  }
+
+  /* Delicate Xuan-paper card surface */
+  .xuan-card {
+    background-color: #fcfbf7;
+    border: 1px solid #dfd6c5;
+    box-shadow: 0 10px 30px -16px rgba(26, 23, 20, 0.14);
+  }
+
+  /* Subtle curatorial architectural hairline frame */
+  .editorial-kicker {
+    font-size: 0.6875rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #8f6a29;
+    font-weight: 600;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Smooth entry transitions */
+@keyframes curatorialFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: curatorialFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(236, 229, 216, 0.55);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 111, 99, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 111, 99, 0.58);
 }

@@ -76,18 +76,18 @@ function handleSubmit() {
 </script>
 
 <template>
-  <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-    <h2 class="text-sm font-bold text-ink-900 flex items-center gap-1.5">
+  <div class="lg:col-span-5 xuan-card rounded-2xl p-6 space-y-4">
+    <h2 class="font-serif text-base font-bold text-ink-900 flex items-center gap-2 pb-3 border-b border-ivory-200">
       <Ticket class="w-4 h-4 text-cinnabar-600" />
-      配置景点数字票池
+      配置场馆数字票池
     </h2>
 
     <div>
-      <label class="block text-xs text-slate-500 mb-1">目标景点</label>
+      <label class="block text-xs font-medium text-ink-600 mb-1.5">目标场馆</label>
       <select
         :value="selectedSpotId"
         @change="handleSelectChange"
-        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+        class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 text-sm bg-ivory-100/60 text-ink-900 focus:outline-none focus:border-cinnabar-600/70 focus:bg-ivory-50 transition"
       >
         <option v-for="s in pools" :key="s.id" :value="s.id">
           #{{ s.id }} {{ s.name }}（{{ s.city }}）
@@ -95,44 +95,44 @@ function handleSubmit() {
       </select>
     </div>
 
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-2 gap-3.5">
       <div>
-        <label class="block text-xs text-slate-500 mb-1">总放票量（张）</label>
+        <label class="block text-xs font-medium text-ink-600 mb-1.5">总放票量（张）</label>
         <input
           v-model.number="form.totalStock"
           type="number"
           min="1"
-          class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-ivory-100/60 text-sm text-ink-900 focus:outline-none focus:border-cinnabar-600/70 focus:bg-ivory-50 transition tabular-nums"
         />
       </div>
       <div>
-        <label class="block text-xs text-slate-500 mb-1">通票售价（¥，0 为免费）</label>
+        <label class="block text-xs font-medium text-ink-600 mb-1.5">通票售价（¥，0 为免费）</label>
         <input
           v-model.number="form.price"
           type="number"
           min="0"
           step="0.01"
-          class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-ivory-100/60 text-sm text-ink-900 focus:outline-none focus:border-cinnabar-600/70 focus:bg-ivory-50 transition tabular-nums"
         />
       </div>
     </div>
 
     <div>
-      <label class="block text-xs text-slate-500 mb-1">整点开售时间（选填，留空则即刻开售）</label>
+      <label class="block text-xs font-medium text-ink-600 mb-1.5">整点开售时间（选填，留空则即刻开售）</label>
       <input
         v-model="form.saleStartTime"
         type="datetime-local"
-        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+        class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-ivory-100/60 text-sm text-ink-900 focus:outline-none focus:border-cinnabar-600/70 focus:bg-ivory-50 transition"
       />
     </div>
 
     <div>
-      <label class="block text-xs text-slate-500 mb-1">售票状态</label>
+      <label class="block text-xs font-medium text-ink-600 mb-1.5">售票状态</label>
       <select
         v-model.number="form.saleStatus"
-        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+        class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-300 bg-ivory-100/60 text-sm text-ink-900 focus:outline-none focus:border-cinnabar-600/70 focus:bg-ivory-50 transition"
       >
-        <option :value="1">开放抢购 / 领取</option>
+        <option :value="1">开放抢购 / 申领</option>
         <option :value="0">暂停售票</option>
       </select>
     </div>
@@ -141,7 +141,7 @@ function handleSubmit() {
       type="button"
       @click="handleSubmit"
       :disabled="saving"
-      class="w-full py-2.5 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition"
+      class="w-full py-3 rounded-xl bg-cinnabar-600 hover:bg-cinnabar-700 disabled:opacity-60 text-ivory-50 text-sm font-semibold shadow-sm transition"
     >
       {{ saving ? '保存并同步中...' : '保存放票配置并同步 Redis' }}
     </button>

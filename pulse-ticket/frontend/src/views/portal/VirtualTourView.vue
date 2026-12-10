@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getErrorMessage, virtualTourApi } from '@/api'
 import { useVirtualTourEngine } from '@/composables/useVirtualTourEngine'
 import { useAuthStore } from '@/stores/auth'
+import { resolveBackLabel, resolveSafeBackPath } from '@/utils/navigation'
 import type { VirtualTourAccessVO, VirtualTourHotspotVO } from '@/types/virtualTour'
 import VirtualTourGateOverlay from '@/components/virtual-tour/VirtualTourGateOverlay.vue'
 import VirtualTourHudBar from '@/components/virtual-tour/VirtualTourHudBar.vue'
@@ -21,17 +22,21 @@ const auth = useAuthStore()
 
 const spotId = computed(() => Number(route.params.id))
 const isDevMode = computed(() => route.query.dev === '1')
+const exitPath = computed(() =>
+  resolveSafeBackPath(route.query.from, Number.isFinite(spotId.value) && spotId.value > 0 ? `/spots/${spotId.value}` : '/')
+)
+const exitLabel = computed(() => resolveBackLabel(exitPath.value, '退出展馆'))
 
 const phase = ref<'loading' | 'ready' | 'denied' | 'not-ready' | 'error'>('loading')
 const accessInfo = ref<VirtualTourAccessVO | null>(null)
 const errorMessage = ref('')
 const canvasHost = ref<HTMLDivElement | null>(null)
 
-// Interactive overlay panels
+// Interactive overlay panels (Help defaults to collapsed for unobstructed 3D viewport)
 const selectedHotspot = ref<VirtualTourHotspotVO | null>(null)
 const showHotspotList = ref(false)
 const showModelWorkshop = ref(false)
-const showHelp = ref(true)
+const showHelp = ref(false)
 
 let mountEpoch = 0
 
@@ -81,7 +86,7 @@ async function bootstrapTour() {
     })
   } catch (e: unknown) {
     if (epoch !== mountEpoch) return
-    const msg = getErrorMessage(e, '加载 3D 虚拟景点失败')
+    const msg = getErrorMessage(e, '加载 3D 虚拟展馆失败')
     errorMessage.value = msg
     if (msg.includes('有效电子门票') || msg.includes('先购票')) {
       phase.value = 'denied'
@@ -109,7 +114,7 @@ watch(spotId, () => {
 </script>
 
 <template>
-  <div class="relative w-screen h-screen overflow-hidden bg-[#0f172a] text-white select-none">
+  <div class="relative w-screen h-screen overflow-hidden bg-ink-950 text-ivory-50 select-none">
     <VirtualTourGateOverlay
       :phase="phase"
       :scene-ready="engine.sceneReady.value"
@@ -125,13 +130,14 @@ watch(spotId, () => {
       v-if="phase === 'ready' && engine.cameraMode.value === 'first-person' && engine.pointerLocked.value"
       class="pointer-events-none fixed inset-0 z-20 flex items-center justify-center"
     >
-      <div class="w-3 h-3 rounded-full border-2 border-amber-200/90 bg-cinnabar-500/60 shadow"></div>
+      <div class="w-3 h-3 rounded-full border-2 border-gilt-200/90 bg-cinnabar-600/70 shadow"></div>
     </div>
 
-    <!-- Minimalist Floating HUD -->
+    <!-- Streamlined Single-Row Floating HUD -->
     <template v-if="phase === 'ready' && engine.sceneReady.value && accessInfo">
       <VirtualTourHudBar
         :access-info="accessInfo"
+        :exit-label="exitLabel"
         :current-zone="engine.currentZone.value"
         :camera-mode="engine.cameraMode.value"
         :lighting-preset="engine.lightingPreset.value"
@@ -140,12 +146,13 @@ watch(spotId, () => {
         :active-preset-id="engine.activePresetId.value"
         :show-hotspot-list="showHotspotList"
         :show-model-workshop="showModelWorkshop"
+        :show-help="showHelp"
         :is-dev-mode="isDevMode"
         :render-quality="engine.renderQuality.value"
         :has-model-slots="engine.modelSlots.value.length > 0"
         :active-glb-count="engine.activeGlbCount.value"
         :baked-lightmap-state="engine.bakedLightmapState.value"
-        @exit="router.push('/orders')"
+        @exit="router.push(exitPath)"
         @switch-camera-mode="engine.switchCameraMode"
         @select-preset="engine.selectPreset"
         @engage-pointer-lock="engine.engagePointerLock"

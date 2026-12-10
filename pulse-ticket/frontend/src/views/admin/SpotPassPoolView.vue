@@ -78,11 +78,12 @@ onMounted(loadPools)
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div>
-      <h1 class="font-serif text-2xl font-bold text-ink-900">3D 景点放票管理</h1>
-      <p class="text-xs text-slate-500 mt-1">
-        为每个 3D 虚拟景点配置限量数字通票库存、票价与整点开售倒计时（不限游览时段，保存即自动同步 Redis 票池）
+  <div class="space-y-7 animate-fade-up">
+    <div class="pb-5 border-b border-ivory-300">
+      <div class="editorial-kicker">Pass Pool Curation</div>
+      <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink-900 mt-1">3D 景点放票管理</h1>
+      <p class="text-xs sm:text-sm text-ink-500 mt-1">
+        为每个 3D 虚拟景点配置限量数字通票库存、售价与整点开售倒计时（保存即自动同步 Redis 票池）
       </p>
     </div>
 

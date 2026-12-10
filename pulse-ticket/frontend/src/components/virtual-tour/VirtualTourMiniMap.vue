@@ -2,6 +2,7 @@
 import { computed, type Component } from 'vue'
 import type { VirtualTourHotspotVO } from '@/types/virtualTour'
 import PalaceMiniMapLayer from './minimap/PalaceMiniMapLayer.vue'
+import NationalMiniMapLayer from './minimap/NationalMiniMapLayer.vue'
 import SanxingduiMiniMapLayer from './minimap/SanxingduiMiniMapLayer.vue'
 
 interface MiniMapProfile {
@@ -19,6 +20,13 @@ const MINIMAP_PROFILES: Record<string, MiniMapProfile> = {
     dotColor: '#f59e0b',
     toSvgX: (wx) => 84 + wx,
     toSvgY: (wz) => 126 + wz
+  },
+  NATIONAL_MUSEUM: {
+    title: '国博殿堂导览图',
+    layer: NationalMiniMapLayer,
+    dotColor: '#f6c95b',
+    toSvgX: (wx) => 84 + wx * 1.25,
+    toSvgY: (wz) => 106 + wz * 1.45
   },
   SANXINGDUI_MUSEUM: {
     title: '三星堆馆区导览图',
@@ -52,13 +60,13 @@ const coneRotationDeg = computed(() => (-props.playerYaw * 180) / Math.PI)
 </script>
 
 <template>
-  <div class="bg-ink-900/80 backdrop-blur-md border border-amber-200/25 rounded-2xl p-3 shadow-2xl text-white w-44 select-none">
-    <div class="flex items-center justify-between text-[11px] text-amber-200/90 font-medium mb-1.5 px-0.5">
+  <div class="bg-[#161310]/88 backdrop-blur-md border border-amber-300/30 rounded-2xl p-3 shadow-2xl text-amber-50 w-44 select-none">
+    <div class="flex items-center justify-between text-[11px] text-amber-200 font-serif font-semibold mb-1.5 px-0.5">
       <span>{{ profile.title }}</span>
-      <span class="text-[10px] text-slate-300">北 ↑</span>
+      <span class="text-[10px] font-sans text-amber-100/80">北 ↑</span>
     </div>
 
-    <svg viewBox="0 0 168 228" class="w-full h-auto rounded-xl bg-[#161e2e] border border-white/10">
+    <svg viewBox="0 0 168 228" class="w-full h-auto rounded-xl bg-[#181512] border border-gilt-300/15">
       <component :is="profile.layer" />
 
       <!-- Clickable Landmark Teleport Dots -->

@@ -1,11 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { resolvePostLoginRoute } from '@/utils/navigation'
 import PortalLayout from '@/layouts/PortalLayout.vue'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, _from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
+    if (to.hash) {
+      return {
+        el: to.hash,
+        top: 84,
+        behavior: 'smooth'
+      }
+    }
+    return { top: 0, behavior: 'auto' }
+  },
   routes: [
     {
       path: '/login',
@@ -56,6 +70,11 @@ const router = createRouter({
           name: 'visitors',
           meta: { requiresAuth: true },
           redirect: { path: '/orders' }
+        },
+        {
+          path: ':pathMatch(.*)*',
+          name: 'not-found',
+          component: () => import('@/views/NotFoundView.vue')
         }
       ]
     },
@@ -96,9 +115,16 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
   const toast = useToastStore()
+
+  // Already logged-in users visiting /login are routed directly to their target home
+  if (to.name === 'login' && auth.isAuthenticated) {
+    return resolvePostLoginRoute(to.query.redirect, auth.user?.role)
+  }
+
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
+
   const requiredRoles = to.meta.roles as string[] | undefined
   if (requiredRoles && requiredRoles.length > 0) {
     const role = auth.user?.role
@@ -107,6 +133,7 @@ router.beforeEach((to) => {
       return { name: 'home' }
     }
   }
+
   return true
 })
 

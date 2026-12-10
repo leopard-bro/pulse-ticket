@@ -20,16 +20,16 @@ const toast = useToastStore()
       <div
         v-for="item in toast.items"
         :key="item.id"
-        class="pointer-events-auto w-full flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm shadow-xl border backdrop-blur-md"
+        class="pointer-events-auto w-full flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm shadow-curatorial-lg border backdrop-blur-md"
         :class="{
-          'bg-emerald-50/95 border-emerald-200 text-emerald-900': item.type === 'success',
-          'bg-red-50/95 border-red-200 text-red-900': item.type === 'error',
-          'bg-white/95 border-ivory-300 text-ink-800': item.type === 'info'
+          'bg-ivory-50/95 border-bronze-200 text-bronze-800': item.type === 'success',
+          'bg-cinnabar-50/95 border-cinnabar-200 text-cinnabar-800': item.type === 'error',
+          'bg-ivory-50/95 border-ivory-300 text-ink-900': item.type === 'info'
         }"
       >
-        <CheckCircle2 v-if="item.type === 'success'" class="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-        <AlertCircle v-else-if="item.type === 'error'" class="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
-        <Info v-else class="w-4 h-4 mt-0.5 shrink-0 text-cinnabar-600" />
+        <CheckCircle2 v-if="item.type === 'success'" class="w-4 h-4 mt-0.5 shrink-0 text-bronze-600" />
+        <AlertCircle v-else-if="item.type === 'error'" class="w-4 h-4 mt-0.5 shrink-0 text-cinnabar-600" />
+        <Info v-else class="w-4 h-4 mt-0.5 shrink-0 text-gilt-600" />
         <span class="leading-relaxed flex-1 min-w-0 break-words">{{ item.message }}</span>
         <button
           type="button"

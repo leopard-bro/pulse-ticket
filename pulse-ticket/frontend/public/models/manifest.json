@@ -149,6 +149,64 @@
         "rotationDeg": 0,
         "offsetY": 0
       }
+    },
+    "NATIONAL_MUSEUM": {
+      "nmc-colonnade": {
+        "url": "/models/national/nmc-colonnade.glb",
+        "enabled": true,
+        "label": "国博巍峨巨柱门廊",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "houmuwu-ding": {
+        "url": "/models/national/houmuwu-ding.glb",
+        "enabled": true,
+        "label": "后母戊鼎",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "four-ram-zun": {
+        "url": "/models/national/four-ram-zun.glb",
+        "enabled": true,
+        "label": "四羊方尊",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "storyteller-figurine": {
+        "url": "/models/national/storyteller-figurine.glb",
+        "enabled": true,
+        "label": "击鼓说唱俑",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "phoenix-crown": {
+        "url": "/models/national/phoenix-crown.glb",
+        "enabled": true,
+        "label": "孝端皇后九龙九凤冠",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "eagle-tripod": {
+        "url": "/models/national/eagle-tripod.glb",
+        "enabled": true,
+        "label": "仰韶文化陶鹰鼎",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      },
+      "jade-dragon": {
+        "url": "/models/national/jade-dragon.glb",
+        "enabled": true,
+        "label": "红山文化碧玉龙",
+        "scaleMultiplier": 1,
+        "rotationDeg": 0,
+        "offsetY": 0
+      }
     }
   }
 }
